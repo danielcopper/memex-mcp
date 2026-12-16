@@ -14,14 +14,9 @@ The rules (v1, no admin override):
   still lie inside the same area and pass the same checks.
 - What the caller cannot see answers exactly like what does not exist.
 
-Writing follows the same rules, plus these: a caller writes exactly where
-they read, and only below ``<area>/memory/`` or ``<area>/wiki/``; no write
-names ``CLAUDE.md``, ``CLAUDE.local.md`` or ``AGENTS.md`` in any letter case,
-as a file or as a folder; no write names an index file (``MEMORY.md``,
-``_index.md``, ``_master-index.md``) either, since indexes change only
-through ``create``, which adds a new note's line and creates the index, a
-section or the topic's line in the main index of memory or the wiki's master
-index when needed; and no write follows a symlink anywhere on its path.
+The local workspace is excluded, even through symlinks. People may write
+their own profile and wiki notes in their areas. Indexes change through
+create only. No write follows a symlink.
 """
 
 from __future__ import annotations
@@ -36,18 +31,14 @@ from memex_mcp.config import Config
 
 NOTE_SUFFIX = ".md"
 
-# The folders directly inside an area that writes may go into.
-WRITABLE_FOLDERS = frozenset({"memory", "wiki"})
+PROFILE = "profile.md"
+WORKSPACE = "workspace"
 # Loaded by assistants (Claude Code and others) that open the folder: never written through
 # the server. Compared ignoring case, against every segment of a path.
 PROTECTED_NAMES = frozenset({"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md"})
-# Changed only by create: a new note's line, and the index, a section or the topic's line
-# in the main index of memory or the wiki's master index when needed. Compared like
-# PROTECTED_NAMES.
 INDEX_NAMES = frozenset({"MEMORY.md", "_index.md", "_master-index.md"})
 _PROTECTED_FOLDED = frozenset(name.casefold() for name in PROTECTED_NAMES)
 _INDEX_FOLDED = frozenset(name.casefold() for name in INDEX_NAMES)
-# A writable note's path has its area, memory or wiki, and at least the file name.
 _MIN_WRITE_SEGMENTS = 3
 
 type WriteOperation = Literal["create", "append", "edit", "delete"]
@@ -133,20 +124,18 @@ class Policy:
     def may_write(
         self, identity: Identity, parts: tuple[str, ...], operation: WriteOperation
     ) -> str:
-        """The area ``operation`` on the note at ``parts`` writes to; raises when it may not.
-
-        The one decision every write tool asks for. A person writes exactly
-        where they read; ``operation`` is where rules that differ by operation
-        (devices without a person) will plug in. Reads only the given names,
-        never the clone: a foreign area answers NotFound like a missing note,
-        and only inside the caller's own areas do the messages get specific.
-        """
-        del operation  # every operation is allowed for a person; device rules will read it
+        del operation
         areas = self.areas_for(identity)
         if not parts:
             raise NotFound(NOTE_NOT_FOUND)
         area = check_area(parts[0], areas, NOTE_NOT_FOUND)
-        if len(parts) < _MIN_WRITE_SEGMENTS or parts[1] not in WRITABLE_FOLDERS:
+        if (
+            parts == (area, PROFILE)
+            and area == self.own_area(identity)
+            and area != self.household_area
+        ):
+            return area
+        if len(parts) < _MIN_WRITE_SEGMENTS or parts[1] != "wiki":
             raise AccessDenied(WRITE_OUTSIDE)
         # Trailing dots and spaces dropped, as Windows drops them from file names.
         folded = {part.rstrip(". ").casefold() for part in parts[2:]}
@@ -165,10 +154,7 @@ NOTE_NOT_FOUND = "no such note"
 FOLDER_NOT_FOUND = "no such folder"
 AREA_NOT_FOUND = "no such area"
 
-WRITE_OUTSIDE = (
-    "notes can only be written below <area>/memory/ or <area>/wiki/, "
-    "e.g. 'household/memory/wifi.md'"
-)
+WRITE_OUTSIDE = "write your own <area>/profile.md or a note in <area>/wiki/<topic>/"
 PROTECTED_FILE = (
     "files and folders named CLAUDE.md, CLAUDE.local.md or AGENTS.md, in any letter case, "
     "cannot be written through memex"
@@ -239,6 +225,8 @@ def _resolve(root: Path, parts: tuple[str, ...], areas: frozenset[str], message:
     if not parts:
         raise NotFound(message)
     area = check_area(parts[0], areas, message)
+    if parts[1:2] == (WORKSPACE,):
+        raise NotFound(message)
     real_root = root.resolve()
     area_root = (real_root / area).resolve()
     # The area directory itself must not be a symlink to somewhere else.
@@ -252,7 +240,8 @@ def _resolve(root: Path, parts: tuple[str, ...], areas: frozenset[str], message:
     if not real.is_relative_to(area_root):
         raise NotFound(message)
     # A symlink may stay inside the area yet point at a hidden entry.
-    if any(part.startswith(".") for part in real.relative_to(real_root).parts):
+    inside = real.relative_to(area_root).parts
+    if inside[:1] == (WORKSPACE,) or any(part.startswith(".") for part in inside):
         raise NotFound(message)
     return Resolved(area=area, relative="/".join(parts), real=real)
 

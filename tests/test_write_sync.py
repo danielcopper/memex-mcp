@@ -48,51 +48,51 @@ def test_a_turned_down_push_applies_the_write_again_on_the_new_state(
     memex: Memex, origin: Origin, remote: Remote
 ) -> None:
     theirs = writer_commit(
-        origin, "theirs", {"alice/memory/zebra.md": "# Alice zebra\n\nrewritten by the deck\n"}
+        origin, "theirs", {"alice/wiki/zebra.md": "# Alice zebra\n\nrewritten by the deck\n"}
     )
-    result = memex.append(ALICE, "alice/memory/zebra.md", "- from the server")
+    result = memex.append(ALICE, "alice/wiki/zebra.md", "- from the server")
     assert result["pushed"] is True
     assert remote.head() == result["commit"]
     assert git(origin.bare, "rev-parse", "main^").strip() == theirs
     # Applied to the note as it is now, not merged as text.
-    assert remote.show("alice/memory/zebra.md") == (
+    assert remote.show("alice/wiki/zebra.md") == (
         "# Alice zebra\n\nrewritten by the deck\n- from the server\n"
     )
-    assert paths(memex, "rewritten") == ["alice/memory/zebra.md"]
+    assert paths(memex, "rewritten") == ["alice/wiki/zebra.md"]
 
 
 def test_a_write_no_longer_valid_on_the_new_state_fails_with_its_reason(
     memex: Memex, origin: Origin, remote: Remote
 ) -> None:
-    theirs = writer_commit(origin, "theirs", {"alice/memory/zebra.md": "# Alice zebra\n\ngone\n"})
+    theirs = writer_commit(origin, "theirs", {"alice/wiki/zebra.md": "# Alice zebra\n\ngone\n"})
     pushes = remote.pushes()
     with pytest.raises(InvalidRequest, match="does not occur in the note"):
-        memex.edit(ALICE, "alice/memory/zebra.md", "private note", "x")
+        memex.edit(ALICE, "alice/wiki/zebra.md", "private note", "x")
     assert remote.head() == theirs
     assert remote.pushes() == pushes
     # The clone follows the remote, and so does search.
     assert git(memex.root, "rev-parse", "HEAD").strip() == theirs
     assert git(memex.root, "status", "--porcelain") == ""
-    assert paths(memex, "gone") == ["alice/memory/zebra.md"]
+    assert paths(memex, "gone") == ["alice/wiki/zebra.md"]
 
 
 def test_a_create_whose_path_was_taken_meanwhile_is_refused(
     memex: Memex, origin: Origin, remote: Remote
 ) -> None:
-    theirs = writer_commit(origin, "theirs", {"alice/memory/daily/d.md": "# Theirs\n"})
+    theirs = writer_commit(origin, "theirs", {"alice/wiki/daily/d.md": "# Theirs\n"})
     with pytest.raises(InvalidRequest, match="already exists"):
-        memex.create(ALICE, "alice/memory/daily/d.md", "# Mine\n")
+        memex.create(ALICE, "alice/wiki/daily/d.md", "# Mine\n")
     assert remote.head() == theirs
-    assert remote.show("alice/memory/daily/d.md") == "# Theirs\n"
+    assert remote.show("alice/wiki/daily/d.md") == "# Theirs\n"
 
 
 def test_a_delete_of_a_note_changed_meanwhile_is_refused(
     memex: Memex, origin: Origin, remote: Remote
 ) -> None:
-    version = memex.read(ALICE, "alice/memory/zebra.md")["version"]
-    theirs = writer_commit(origin, "theirs", {"alice/memory/zebra.md": "# Changed\n"})
+    version = memex.read(ALICE, "alice/wiki/zebra.md")["version"]
+    theirs = writer_commit(origin, "theirs", {"alice/wiki/zebra.md": "# Changed\n"})
     with pytest.raises(InvalidRequest, match="changed since you read it"):
-        memex.delete(ALICE, "alice/memory/zebra.md", version)
+        memex.delete(ALICE, "alice/wiki/zebra.md", version)
     assert remote.head() == theirs
 
 
@@ -108,7 +108,7 @@ def test_after_the_last_try_the_commit_stays_to_be_pushed_later(
     head = remote.head()
     with monkeypatch.context() as patch:
         patch.setattr(GitRepo, "push", turned_down)
-        result = memex.append(ALICE, "alice/memory/zebra.md", "- line")
+        result = memex.append(ALICE, "alice/wiki/zebra.md", "- line")
     assert len(calls) == 1 + PUSH_RETRIES
     assert (result["pushed"], result.get("notice")) == (False, NOT_PUSHED)
     assert remote.head() == head
@@ -124,7 +124,7 @@ def test_writes_from_several_callers_at_once_all_arrive(memex: Memex, remote: Re
         try:
             identity = ALICE if n % 2 else BOB
             area = identity.username
-            memex.create(identity, f"{area}/memory/daily/n{n}.md", f"# N{n}\n")
+            memex.create(identity, f"{area}/wiki/daily/n{n}.md", f"# N{n}\n")
         except BaseException as exc:  # noqa: BLE001 - collected for the assertion below
             errors.append(exc)
 
@@ -149,10 +149,10 @@ def test_an_unreachable_remote_keeps_the_commit_and_the_loop_pushes_it(
 ) -> None:
     head, pushes = remote.head(), remote.pushes()
     break_remote(memex, origin)
-    result = memex.create(ALICE, "alice/memory/daily/offline.md", "# Offline\n\nokapi\n")
+    result = memex.create(ALICE, "alice/wiki/daily/offline.md", "# Offline\n\nokapi\n")
     assert (result["pushed"], result.get("notice")) == (False, NOT_PUSHED)
     assert result["searchable"] is True
-    assert paths(memex, "okapi") == ["alice/memory/daily/offline.md"]
+    assert paths(memex, "okapi") == ["alice/wiki/daily/offline.md"]
     assert (remote.head(), remote.pushes()) == (head, pushes)
     assert memex.refresh() is False
     mend_remote(memex, origin)
@@ -165,13 +165,13 @@ def test_saved_commits_are_rebased_onto_a_remote_that_moved_on(
     memex: Memex, origin: Origin, remote: Remote
 ) -> None:
     break_remote(memex, origin)
-    mine = memex.append(ALICE, "alice/memory/zebra.md", "- mine")
-    theirs = writer_commit(origin, "theirs", {"bob/memory/garden.md": "# Garden\n\nbeans\n"})
+    mine = memex.append(ALICE, "alice/wiki/zebra.md", "- mine")
+    theirs = writer_commit(origin, "theirs", {"bob/wiki/garden.md": "# Garden\n\nbeans\n"})
     mend_remote(memex, origin)
     assert memex.refresh() is True
     assert git(origin.bare, "rev-parse", "main^").strip() == theirs
-    assert remote.log_of("%s|%an|%cn") == "memex-mcp: append alice/memory/zebra.md|alice|memex-mcp"
-    assert remote.show("alice/memory/zebra.md").endswith("- mine\n")
+    assert remote.log_of("%s|%an|%cn") == "memex-mcp: append alice/wiki/zebra.md|alice|memex-mcp"
+    assert remote.show("alice/wiki/zebra.md").endswith("- mine\n")
     assert remote.head() != mine["commit"]  # rebased: a new commit, same change
     assert git(memex.root, "rev-parse", "HEAD").strip() == remote.head()
 
@@ -180,25 +180,25 @@ def test_a_later_write_while_unreachable_keeps_the_earlier_one(
     memex: Memex, origin: Origin, remote: Remote
 ) -> None:
     break_remote(memex, origin)
-    memex.append(ALICE, "alice/memory/zebra.md", "- first")
-    memex.append(ALICE, "alice/memory/zebra.md", "- second")
+    memex.append(ALICE, "alice/wiki/zebra.md", "- first")
+    memex.append(ALICE, "alice/wiki/zebra.md", "- second")
     mend_remote(memex, origin)
     assert memex.refresh() is True
-    assert remote.show("alice/memory/zebra.md").endswith("- first\n- second\n")
+    assert remote.show("alice/wiki/zebra.md").endswith("- first\n- second\n")
 
 
 def test_a_turned_down_push_keeps_earlier_saved_commits(
     memex: Memex, origin: Origin, remote: Remote
 ) -> None:
     break_remote(memex, origin)
-    memex.append(ALICE, "alice/memory/zebra.md", "- saved earlier")
-    writer_commit(origin, "theirs", {"bob/memory/garden.md": "# Garden\n\nbeans\n"})
+    memex.append(ALICE, "alice/wiki/zebra.md", "- saved earlier")
+    writer_commit(origin, "theirs", {"bob/wiki/garden.md": "# Garden\n\nbeans\n"})
     mend_remote(memex, origin)
-    result = memex.append(ALICE, "household/memory/wifi.md", "- now")
+    result = memex.append(ALICE, "household/wiki/wifi.md", "- now")
     assert result["pushed"] is True
-    assert remote.show("alice/memory/zebra.md").endswith("- saved earlier\n")
-    assert remote.show("household/memory/wifi.md").endswith("- now\n")
-    assert remote.show("bob/memory/garden.md") == "# Garden\n\nbeans\n"
+    assert remote.show("alice/wiki/zebra.md").endswith("- saved earlier\n")
+    assert remote.show("household/wiki/wifi.md").endswith("- now\n")
+    assert remote.show("bob/wiki/garden.md") == "# Garden\n\nbeans\n"
 
 
 # -- conflicts -----------------------------------------------------------
@@ -212,8 +212,8 @@ def conflict_branches(origin: Origin) -> list[str]:
 def make_conflict(memex: Memex, origin: Origin) -> str:
     """A saved edit and someone else's edit of the same line; returns the saved commit."""
     break_remote(memex, origin)
-    mine = memex.edit(ALICE, "alice/memory/zebra.md", "alice private note", "mine")
-    writer_commit(origin, "theirs", {"alice/memory/zebra.md": "# Alice zebra\n\ntheirs\n"})
+    mine = memex.edit(ALICE, "alice/wiki/zebra.md", "alice private note", "mine")
+    writer_commit(origin, "theirs", {"alice/wiki/zebra.md": "# Alice zebra\n\ntheirs\n"})
     mend_remote(memex, origin)
     return mine["commit"]
 
@@ -232,13 +232,13 @@ def test_a_conflicting_saved_commit_goes_to_a_conflict_branch(
     assert remote.head() == theirs
     # The clone follows the remote again and keeps serving.
     assert git(memex.root, "rev-parse", "HEAD").strip() == theirs
-    assert paths(memex, "theirs") == ["alice/memory/zebra.md"]
+    assert paths(memex, "theirs") == ["alice/wiki/zebra.md"]
     assert memex.health()["repo"] == "conflict"
     errors = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
     assert len(errors) == 1
     assert branch in errors[0]
     # Writes go on.
-    assert memex.append(ALICE, "alice/memory/zebra.md", "- later")["pushed"] is True
+    assert memex.append(ALICE, "alice/wiki/zebra.md", "- later")["pushed"] is True
     assert memex.health()["repo"] == "conflict"
 
 
@@ -258,8 +258,8 @@ def test_a_second_conflict_on_the_same_day_gets_its_own_branch(
     make_conflict(memex, origin)
     memex.refresh()
     break_remote(memex, origin)
-    memex.edit(ALICE, "alice/memory/zebra.md", "theirs", "mine again")
-    writer_commit(origin, "theirs again", {"alice/memory/zebra.md": "# Alice zebra\n\nagain\n"})
+    memex.edit(ALICE, "alice/wiki/zebra.md", "theirs", "mine again")
+    writer_commit(origin, "theirs again", {"alice/wiki/zebra.md": "# Alice zebra\n\nagain\n"})
     mend_remote(memex, origin)
     memex.refresh()
     day = datetime.now(UTC).date().isoformat()
@@ -296,18 +296,18 @@ SECOND = "2026-04-02T09:30:00+02:00"
 def test_read_and_search_give_the_dates_of_the_first_and_last_commit(
     memex: Memex, origin: Origin
 ) -> None:
-    commit_at(origin, FIRST, {"alice/memory/tapir.md": "# Tapir\n\ntapir one\n"})
-    commit_at(origin, SECOND, {"alice/memory/tapir.md": "# Tapir\n\ntapir two\n"})
+    commit_at(origin, FIRST, {"alice/wiki/tapir.md": "# Tapir\n\ntapir one\n"})
+    commit_at(origin, SECOND, {"alice/wiki/tapir.md": "# Tapir\n\ntapir two\n"})
     memex.refresh()
-    note = memex.read(ALICE, "alice/memory/tapir.md")
+    note = memex.read(ALICE, "alice/wiki/tapir.md")
     assert (note["created"], note["updated"]) == (FIRST, SECOND)
     (hit,) = memex.search(ALICE, "tapir")["hits"]
     assert (hit["created"], hit["updated"]) == (FIRST, SECOND)
 
 
 def test_a_full_build_finds_the_same_dates(memex: Memex, origin: Origin) -> None:
-    commit_at(origin, FIRST, {"alice/memory/tapir.md": "# Tapir\n\ntapir one\n"})
-    commit_at(origin, SECOND, {"alice/memory/tapir.md": "# Tapir\n\ntapir two\n"})
+    commit_at(origin, FIRST, {"alice/wiki/tapir.md": "# Tapir\n\ntapir one\n"})
+    commit_at(origin, SECOND, {"alice/wiki/tapir.md": "# Tapir\n\ntapir two\n"})
     memex.refresh()
     memex.index.close()
     for suffix in ("", "-wal", "-shm"):
@@ -316,28 +316,28 @@ def test_a_full_build_finds_the_same_dates(memex: Memex, origin: Origin) -> None
     fresh.prepare()
     try:
         assert fresh.index.fresh is True
-        note = fresh.read(ALICE, "alice/memory/tapir.md")
+        note = fresh.read(ALICE, "alice/wiki/tapir.md")
         assert (note["created"], note["updated"]) == (FIRST, SECOND)
     finally:
         fresh.index.close()
 
 
 def test_a_write_moves_the_updated_date_only(memex: Memex, origin: Origin) -> None:
-    commit_at(origin, FIRST, {"alice/memory/tapir.md": "# Tapir\n\ntapir\n"})
+    commit_at(origin, FIRST, {"alice/wiki/tapir.md": "# Tapir\n\ntapir\n"})
     memex.refresh()
-    memex.append(ALICE, "alice/memory/tapir.md", "- more")
-    note = memex.read(ALICE, "alice/memory/tapir.md")
+    memex.append(ALICE, "alice/wiki/tapir.md", "- more")
+    note = memex.read(ALICE, "alice/wiki/tapir.md")
     assert note["created"] == FIRST
     assert note["updated"] is not None
     assert datetime.fromisoformat(note["updated"]) > datetime.fromisoformat(FIRST)
-    created = memex.create(ALICE, "alice/memory/daily/new.md", "# New\n")
+    created = memex.create(ALICE, "alice/wiki/daily/new.md", "# New\n")
     new = memex.read(ALICE, created["path"])
     assert new["created"] == new["updated"] is not None
 
 
 def test_a_note_without_dates_reads_none(memex: Memex) -> None:
-    memex.index.set_dates({}, ["alice/memory/zebra.md"])
-    note = memex.read(ALICE, "alice/memory/zebra.md")
+    memex.index.set_dates({}, ["alice/wiki/zebra.md"])
+    note = memex.read(ALICE, "alice/wiki/zebra.md")
     assert (note["created"], note["updated"]) == (None, None)
 
 
@@ -351,18 +351,18 @@ def test_dates_cost_no_git_call_at_query_time(
     hits = memex.search(ALICE, "zebracode")["hits"]
     assert hits
     assert all(hit["created"] is not None for hit in hits)
-    assert memex.read(ALICE, "alice/memory/zebra.md")["created"] is not None
+    assert memex.read(ALICE, "alice/wiki/zebra.md")["created"] is not None
 
 
 def test_a_file_name_with_glob_characters_names_only_itself(memex: Memex, origin: Origin) -> None:
-    commit_at(origin, FIRST, {"alice/memory/x.md": "# X\n"})
-    commit_at(origin, SECOND, {"alice/memory/[x].md": "# Bracketed\n"})
+    commit_at(origin, FIRST, {"alice/wiki/x.md": "# X\n"})
+    commit_at(origin, SECOND, {"alice/wiki/[x].md": "# Bracketed\n"})
     memex.refresh()
-    note = memex.read(ALICE, "alice/memory/[x].md")
+    note = memex.read(ALICE, "alice/wiki/[x].md")
     assert (note["created"], note["updated"]) == (SECOND, SECOND)
-    result = memex.append(ALICE, "alice/memory/[x].md", "- more")
+    result = memex.append(ALICE, "alice/wiki/[x].md", "- more")
     assert git(memex.root, "show", "--name-only", "--format=", result["commit"]).split() == [
-        "alice/memory/[x].md"
+        "alice/wiki/[x].md"
     ]
 
 
@@ -375,10 +375,10 @@ def test_a_path_that_looks_like_pathspec_magic_names_only_itself(
     memex.prepare()
     try:
         eve = Identity("eve", frozenset({"memex"}), "claude-code")
-        result = memex.create(eve, f"{area}/memory/daily/d.md", "# D\n\nmarmoset\n")
+        result = memex.create(eve, f"{area}/wiki/daily/d.md", "# D\n\nmarmoset\n")
         assert result["pushed"] is True
-        assert git(origin.bare, "show", f"main:{area}/memory/daily/d.md") == "# D\n\nmarmoset\n"
-        note = memex.read(eve, f"{area}/memory/daily/d.md")
+        assert git(origin.bare, "show", f"main:{area}/wiki/daily/d.md") == "# D\n\nmarmoset\n"
+        note = memex.read(eve, f"{area}/wiki/daily/d.md")
         assert note["created"] is not None
     finally:
         memex.index.close()
@@ -396,7 +396,7 @@ def test_a_push_that_times_out_keeps_the_commit(
         with socket.create_server(("127.0.0.1", 0)) as listener:
             port = cast("int", listener.getsockname()[1])
             git(memex.root, "remote", "set-url", "origin", f"http://127.0.0.1:{port}/memex.git")
-            result = memex.create(ALICE, "alice/memory/daily/slow.md", "# Slow\n")
+            result = memex.create(ALICE, "alice/wiki/daily/slow.md", "# Slow\n")
         assert (result["pushed"], result.get("notice")) == (False, NOT_PUSHED)
         assert git(memex.root, "rev-parse", "HEAD").strip() == result["commit"]
         mend_remote(memex, origin)
@@ -425,30 +425,30 @@ def test_a_write_stuck_behind_unparkable_conflicts_is_saved_without_retrying(
     make_conflict(memex, origin)
     monkeypatch.setattr(GitRepo, "push", counted)
     monkeypatch.setattr(Memex, "_park_conflict", cannot_park)
-    result = memex.append(ALICE, "household/memory/wifi.md", "- now")
+    result = memex.append(ALICE, "household/wiki/wifi.md", "- now")
     # One push, turned down; no retries on a clone that cannot get onto the remote.
     assert pushes == ["main"]
     assert (result["pushed"], result.get("notice")) == (False, NOT_PUSHED)
     assert git(memex.root, "rev-parse", "HEAD").strip() == result["commit"]
-    assert (memex.root / "household/memory/wifi.md").read_text(encoding="utf-8").endswith("- now\n")
+    assert (memex.root / "household/wiki/wifi.md").read_text(encoding="utf-8").endswith("- now\n")
     assert git(memex.root, "status", "--porcelain") == ""
 
 
 def test_start_drops_what_a_crash_left_between_writing_and_committing(
     memex: Memex, remote: Remote
 ) -> None:
-    (memex.root / "alice/memory/zebra.md").write_text("# half written\n", encoding="utf-8")
-    (memex.root / "alice/memory/.memex-abc123").write_bytes(b"temporary")
-    (memex.root / "alice/memory/daily").mkdir()
-    (memex.root / "alice/memory/daily/uncommitted.md").write_text("# U\n", encoding="utf-8")
+    (memex.root / "alice/wiki/zebra.md").write_text("# half written\n", encoding="utf-8")
+    (memex.root / "alice/wiki/.memex-abc123").write_bytes(b"temporary")
+    (memex.root / "alice/wiki/daily").mkdir()
+    (memex.root / "alice/wiki/daily/uncommitted.md").write_text("# U\n", encoding="utf-8")
     memex.index.close()
     again = Memex.from_config(memex.config, None)
     again.prepare()
     try:
         assert git(again.root, "status", "--porcelain", "--ignored") == ""
-        assert "zebracode" in again.read(ALICE, "alice/memory/zebra.md")["content"]
-        assert again.append(ALICE, "alice/memory/zebra.md", "- after")["pushed"] is True
-        assert remote.show("alice/memory/zebra.md").endswith("alice private note\n- after\n")
+        assert "zebracode" in again.read(ALICE, "alice/wiki/zebra.md")["content"]
+        assert again.append(ALICE, "alice/wiki/zebra.md", "- after")["pushed"] is True
+        assert remote.show("alice/wiki/zebra.md").endswith("alice private note\n- after\n")
     finally:
         again.index.close()
 
@@ -457,8 +457,8 @@ def test_a_rebase_left_behind_is_ended_before_the_next_round(
     memex: Memex, origin: Origin, remote: Remote
 ) -> None:
     break_remote(memex, origin)
-    mine = memex.append(ALICE, "alice/memory/zebra.md", "- mine")
-    writer_commit(origin, "theirs", {"bob/memory/garden.md": "# Garden\n\nbeans\n"})
+    mine = memex.append(ALICE, "alice/wiki/zebra.md", "- mine")
+    writer_commit(origin, "theirs", {"bob/wiki/garden.md": "# Garden\n\nbeans\n"})
     mend_remote(memex, origin)
     git(memex.root, "fetch", "-q", "origin")
     # A rebase that stopped half-way, as a timeout leaves it.
@@ -468,7 +468,7 @@ def test_a_rebase_left_behind_is_ended_before_the_next_round(
     assert (memex.root / ".git/rebase-merge").exists()
     assert memex.refresh() is True
     assert conflict_branches(origin) == []
-    assert remote.show("alice/memory/zebra.md").endswith("- mine\n")
+    assert remote.show("alice/wiki/zebra.md").endswith("- mine\n")
     assert mine["commit"] != remote.head()
 
 
@@ -478,16 +478,16 @@ DECK_LANDED = "2026-05-02T10:00:00+00:00"
 
 
 def test_updated_is_when_the_last_change_landed(memex: Memex, origin: Origin) -> None:
-    commit_at(origin, FIRST, {"alice/memory/tapir.md": "# Tapir\n\none\n"})
-    commit_at(origin, SERVER_TIME, {"alice/memory/tapir.md": "# Tapir\n\ntwo\n"})
+    commit_at(origin, FIRST, {"alice/wiki/tapir.md": "# Tapir\n\none\n"})
+    commit_at(origin, SERVER_TIME, {"alice/wiki/tapir.md": "# Tapir\n\ntwo\n"})
     # Written on a laptop before the server's change, rebased on top of it later.
     git(origin.work, "pull", "-q", "--ff-only")
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("GIT_AUTHOR_DATE", DECK_AUTHORED)
         patch.setenv("GIT_COMMITTER_DATE", DECK_LANDED)
-        origin.commit("laptop", {"alice/memory/tapir.md": "# Tapir\n\nthree\n"})
+        origin.commit("laptop", {"alice/wiki/tapir.md": "# Tapir\n\nthree\n"})
     memex.refresh()
-    note = memex.read(ALICE, "alice/memory/tapir.md")
+    note = memex.read(ALICE, "alice/wiki/tapir.md")
     assert (note["created"], note["updated"]) == (FIRST, DECK_LANDED)
 
 
@@ -502,7 +502,7 @@ def test_a_push_the_remote_refuses_is_reported_honestly(
 ) -> None:
     refuse_pushes(origin)
     head = remote.head()
-    result = memex.append(ALICE, "alice/memory/zebra.md", "- refused")
+    result = memex.append(ALICE, "alice/wiki/zebra.md", "- refused")
     assert (result["pushed"], result.get("notice")) == (False, PUSH_REFUSED)
     assert memex.health()["repo"] == "failing"
     assert remote.head() == head
@@ -522,15 +522,15 @@ def test_with_writing_off_nothing_is_written_and_the_loop_only_fast_forwards(
     memex.prepare()
     try:
         with pytest.raises(InvalidRequest, match=WRITING_DISABLED):
-            memex.append(ALICE, "alice/memory/zebra.md", "- x")
+            memex.append(ALICE, "alice/wiki/zebra.md", "- x")
         # A commit of its own, as an earlier run with writing on could have left.
-        (memex.root / "alice/memory/zebra.md").write_text("# local\n", encoding="utf-8")
+        (memex.root / "alice/wiki/zebra.md").write_text("# local\n", encoding="utf-8")
         git(memex.root, "commit", "-q", "-am", "local")
         head = remote.head()
-        writer_commit(origin, "theirs", {"bob/memory/garden.md": "# Garden\n\nbeans\n"})
+        writer_commit(origin, "theirs", {"bob/wiki/garden.md": "# Garden\n\nbeans\n"})
         assert memex.refresh() is False
         assert remote.head() != head  # the writer's commit, nothing of the server's
-        assert remote.show("alice/memory/zebra.md") != "# local\n"
+        assert remote.show("alice/wiki/zebra.md") != "# local\n"
         assert conflict_branches(origin) == []
     finally:
         memex.index.close()
@@ -559,14 +559,14 @@ def test_a_rebase_left_behind_is_ended_before_a_write(
     memex: Memex, origin: Origin, remote: Remote
 ) -> None:
     break_remote(memex, origin)
-    memex.append(ALICE, "alice/memory/zebra.md", "- saved")
-    writer_commit(origin, "theirs", {"bob/memory/garden.md": "# Garden\n\nbeans\n"})
+    memex.append(ALICE, "alice/wiki/zebra.md", "- saved")
+    writer_commit(origin, "theirs", {"bob/wiki/garden.md": "# Garden\n\nbeans\n"})
     mend_remote(memex, origin)
     git(memex.root, "fetch", "-q", "origin")
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("GIT_SEQUENCE_EDITOR", "sed -i '1i break'")
         git(memex.root, "rebase", "-q", "-i", "origin/main")
-    result = memex.append(ALICE, "household/memory/wifi.md", "- now")
+    result = memex.append(ALICE, "household/wiki/wifi.md", "- now")
     assert result["pushed"] is True
-    assert remote.show("alice/memory/zebra.md").endswith("- saved\n")
+    assert remote.show("alice/wiki/zebra.md").endswith("- saved\n")
     assert not (memex.root / ".git/rebase-merge").exists()

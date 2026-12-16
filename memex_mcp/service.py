@@ -31,12 +31,12 @@ from memex_mcp.embed import Embedder, EmbeddingError
 from memex_mcp.index import ChunkRow, Index, is_archived, query_words
 from memex_mcp.markdown import title_of
 from memex_mcp.notes import (
+    INDEX_FILE,
     NEW_MASTER_INDEX,
     Action,
     IndexSpot,
     appended,
     check_composed,
-    check_note_section,
     check_secrets,
     check_size,
     check_version,
@@ -49,25 +49,22 @@ from memex_mcp.notes import (
     index_entry,
     index_spot,
     is_daily,
-    is_new_topic,
-    main_entry,
-    main_link,
     master_entry,
     master_link,
     new_index,
-    new_main_index,
     new_note,
     section_names,
     version_of,
     with_client,
     with_entry,
-    with_main_topic,
     with_topic,
 )
 from memex_mcp.repo import CONFLICT_PREFIX, WRITER, Author, GitError, GitRepo, Push
 from memex_mcp.rights import (
     NOTE_NOT_FOUND,
     NOTE_SUFFIX,
+    PROFILE,
+    WORKSPACE,
     Identity,
     InvalidRequest,
     NotFound,
@@ -210,7 +207,7 @@ class _Change:
 class IndexLine:
     """How create lists a new note: the section of its index, the note's line there,
     and, for the first note of a new topic, the topic's line in the area's list of topics
-    (the master index of the wiki, the main index of memory)."""
+    (the wiki master index)."""
 
     section: str | None = None
     line: str | None = None
@@ -242,7 +239,7 @@ def _write_file(target: Path, data: bytes) -> None:
 
 
 def _remove_empty_folders(root: Path, relative: str) -> None:
-    """Remove the folders a deleted note leaves empty, up to its area's memory or wiki folder."""
+    """Remove the folders a deleted note leaves empty, up to its area's wiki folder."""
     parts = PurePosixPath(relative).parts
     for depth in range(len(parts) - 1, 2, -1):
         folder = root.joinpath(*parts[:depth])
@@ -447,6 +444,8 @@ class Memex:
             # Hidden entries, symlinks and names that are not UTF-8 are never
             # listed; a listing shows only what reading and the index accept.
             hidden = child.name.startswith(".")
+            if child.name == WORKSPACE and resolved.real == self.root.resolve() / area:
+                continue
             if hidden or child.is_symlink() or not is_utf8(child.name):
                 continue
             relative = f"{resolved.relative}/{child.name}"
@@ -468,7 +467,7 @@ class Memex:
         """A new note plus its line in its index; daily notes take no index line.
 
         The first note of a new topic also needs ``listing.topic``, the topic's
-        line in the master index of the wiki or the main index of memory.
+        line in the wiki master index.
         """
         texts = listing or IndexLine()
 
@@ -525,7 +524,7 @@ class Memex:
         parts = split_write_path(note)
         area = self.policy.may_write(identity, parts, "create")
         resolve_write(self.root, parts, area)
-        if is_daily(parts):
+        if parts[1:] == (PROFILE,) or is_daily(parts):
             return {"index": None, "exists": False, "sections": [], "new_topic": False}
         spot = index_spot(parts)
         index_parts, current = self._find_index(spot)
@@ -533,14 +532,14 @@ class Memex:
             "index": "/".join(index_parts),
             "exists": current is not None,
             "sections": section_names(current or ""),
-            "new_topic": is_new_topic(spot, current),
+            "new_topic": current is None,
         }
 
     def _plan_create(
         self, parts: tuple[str, ...], target: Path, content: str, texts: IndexLine
     ) -> _Plan:
         # Checked first: where a note may go depends on its path alone.
-        spot = None if is_daily(parts) else index_spot(parts)
+        spot = None if parts[1:] == (PROFILE,) or is_daily(parts) else index_spot(parts)
         if target.exists():
             raise InvalidRequest(EXISTS)
         data = new_note(content).encode()
@@ -552,14 +551,13 @@ class Memex:
         index_parts, current = self._find_index(spot)
         sections = section_names(current or "")
         section = checked_section(texts.section, sections)
-        check_note_section(spot, section)
         line = checked_line(texts.line, sections)
-        new_topic = is_new_topic(spot, current)
+        new_topic = current is None
         topic = ""
         if new_topic:
             topic = checked_topic(texts.topic)
         check_secrets([content, section, line, topic])
-        entry = index_entry(spot.folder, parts, spot.topic, line)
+        entry = index_entry(parts, line)
         heading = new_index(spot) if current is None else ""
         check_composed([entry, heading.rstrip("\n"), f"## {section}"])
         text = with_entry(heading or current or "", section, entry)
@@ -598,28 +596,18 @@ class Memex:
 
     def _find_index(self, spot: IndexSpot) -> tuple[tuple[str, ...], str | None]:
         """The index at ``spot`` and its text, None while there is none."""
-        parts = (*spot.topic, spot.name)
+        parts = (*spot.topic, INDEX_FILE)
         return parts, self._index_file(parts)
 
     def _topic_list_change(self, spot: IndexSpot, description: str) -> list[_Change]:
-        """For a topic whose own index is new: its line in the area's list of topics (the
-        wiki's master index or the main index of memory), unless that list has it already.
-
-        In the master index, the line goes to the end of its first section; in the main
-        index, to the end of its section ``Topics``.
-        """
         parts = spot.topic_list
         current = self._index_file(parts)
         # The topic's name was checked in the new index's heading, the description on its own.
-        if spot.folder == "wiki":
-            link, entry = master_link(spot.topic), master_entry(spot.topic, description)
-            new_list, place = NEW_MASTER_INDEX, with_topic
-        else:
-            link, entry = main_link(spot.topic), main_entry(spot.topic, description)
-            new_list, place = new_main_index(spot.topic), with_main_topic
-        if current is not None and link in current:
+        if current is not None and master_link(spot.topic) in current:
             return []
-        text = place(new_list if current is None else current, entry)
+        text = with_topic(
+            NEW_MASTER_INDEX if current is None else current, master_entry(spot.topic, description)
+        )
         action: Action = "create" if current is None else "update"
         return [_Change(action, "/".join(parts), text.encode())]
 

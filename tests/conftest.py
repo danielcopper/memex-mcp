@@ -24,7 +24,7 @@ from memex_mcp.service import Memex
 
 PROXY_VARIABLES = frozenset({"http_proxy", "https_proxy", "all_proxy"})
 
-# Every area carries a note `memory/zebra.md` with this word, so one search
+# Every area carries a note `wiki/zebra.md` with this word, so one search
 # shows exactly which areas a caller reaches.
 MARKER = "zebracode"
 
@@ -60,23 +60,23 @@ def git(cwd: Path, *args: str) -> str:
 
 
 NOTES: dict[str, str] = {
-    "alice/memory/MEMORY.md": "# Memory index\n\n- bike repair notes\n",
-    "alice/memory/zebra.md": f"# Alice zebra\n\n{MARKER} alice private note\n",
-    "alice/memory/bike-repair.md": (
+    "alice/wiki/_master-index.md": "# Wiki index\n\n- bike repair notes\n",
+    "alice/wiki/zebra.md": f"# Alice zebra\n\n{MARKER} alice private note\n",
+    "alice/wiki/bike-repair.md": (
         "---\nname: bike-repair\n---\n# Bike repair\n\n"
         "The chain of the bike is cleaned every week with degreaser.\n\n"
         "## Spare parts\n\nKeep a spare inner tube next to the pump.\n"
     ),
-    "alice/memory/archive/old-bike.md": (
+    "alice/wiki/archive/old-bike.md": (
         "# Old bike\n\nBefore the degreaser, diesel cleaned the chain of the bike by hand.\n"
     ),
     "alice/wiki/networking.md": "# Networking\n\nThe router hands out addresses by DHCP.\n",
     "alice/.obsidian/workspace.md": f"# hidden\n\n{MARKER} obsidian state\n",
-    "bob/memory/zebra.md": f"# Bob zebra\n\n{MARKER} bob private note\n",
-    "bob/memory/garden.md": "# Garden\n\nThe tomatoes need water every evening.\n",
-    "household/memory/zebra.md": f"# Household zebra\n\n{MARKER} household shared note\n",
-    "household/memory/wifi.md": "# Wifi\n\nThe guest wifi password is on the fridge.\n",
-    "carol/memory/zebra.md": f"# Carol zebra\n\n{MARKER} carol private note\n",
+    "bob/wiki/zebra.md": f"# Bob zebra\n\n{MARKER} bob private note\n",
+    "bob/wiki/garden.md": "# Garden\n\nThe tomatoes need water every evening.\n",
+    "household/wiki/zebra.md": f"# Household zebra\n\n{MARKER} household shared note\n",
+    "household/wiki/wifi.md": "# Wifi\n\nThe guest wifi password is on the fridge.\n",
+    "carol/wiki/zebra.md": f"# Carol zebra\n\n{MARKER} carol private note\n",
     "README.md": f"# memex\n\n{MARKER} repository readme outside every area\n",
 }
 

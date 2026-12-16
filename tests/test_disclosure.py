@@ -56,10 +56,10 @@ def assert_reveals_nothing(message: str) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "bob/memory/zebra.md",  # foreign, exists
-        "bob/memory/no-such-note.md",  # foreign, missing
-        "nobody/memory/zebra.md",  # no such area
-        "alice/memory/no-such-note.md",  # own area, missing
+        "bob/wiki/zebra.md",  # foreign, exists
+        "bob/wiki/no-such-note.md",  # foreign, missing
+        "nobody/wiki/zebra.md",  # no such area
+        "alice/wiki/no-such-note.md",  # own area, missing
         "alice/no-such-folder/zebra.md",  # own area, missing folder
     ],
 )
@@ -73,11 +73,11 @@ def test_read_answers_alike(memex: Memex, path: str) -> None:
     ("area", "folder"),
     [
         ("bob", None),  # foreign, exists
-        ("bob", "memory"),  # foreign folder, exists
+        ("bob", "wiki"),  # foreign folder, exists
         ("bob", "no-such-folder"),  # foreign folder, missing
         ("nobody", None),  # no such area
         ("alice", "no-such-folder"),  # own area, missing folder
-        ("alice", "memory/zebra.md"),  # own area, a note, not a folder
+        ("alice", "wiki/zebra.md"),  # own area, a note, not a folder
     ],
 )
 def test_list_answers_alike(memex: Memex, area: str, folder: str | None) -> None:
@@ -93,10 +93,10 @@ def test_search_area_filter_answers_alike(memex: Memex, area: str) -> None:
 
 
 def test_symlinks_to_existing_and_missing_foreign_notes_answer_alike(memex: Memex) -> None:
-    (memex.root / "alice/memory/to-existing.md").symlink_to("../../bob/memory/zebra.md")
-    (memex.root / "alice/memory/to-missing.md").symlink_to("../../bob/memory/nothing.md")
-    existing = refusal(lambda: memex.read(ALICE, "alice/memory/to-existing.md"))
-    missing = refusal(lambda: memex.read(ALICE, "alice/memory/to-missing.md"))
+    (memex.root / "alice/wiki/to-existing.md").symlink_to("../../bob/wiki/zebra.md")
+    (memex.root / "alice/wiki/to-missing.md").symlink_to("../../bob/wiki/nothing.md")
+    existing = refusal(lambda: memex.read(ALICE, "alice/wiki/to-existing.md"))
+    missing = refusal(lambda: memex.read(ALICE, "alice/wiki/to-missing.md"))
     assert existing == missing == (NotFound, NOTE_NOT_FOUND)
 
 
@@ -113,9 +113,9 @@ def test_foreign_areas_are_refused_without_touching_the_clone(
 
     monkeypatch.setattr(Path, "resolve", spy)
     for call in (
-        lambda: memex.read(ALICE, "bob/memory/zebra.md"),
-        lambda: memex.read(ALICE, "bob/memory/no-such-note.md"),
-        lambda: memex.list(ALICE, "bob", "memory"),
+        lambda: memex.read(ALICE, "bob/wiki/zebra.md"),
+        lambda: memex.read(ALICE, "bob/wiki/no-such-note.md"),
+        lambda: memex.list(ALICE, "bob", "wiki"),
         lambda: memex.list(ALICE, "nobody"),
         lambda: memex.search(ALICE, MARKER, area="bob"),
     ):
@@ -135,8 +135,8 @@ def test_search_reveals_no_foreign_area(memex: Memex) -> None:
 
 def test_no_access_answers_with_one_fixed_text(memex: Memex) -> None:
     """Missing group and missing area mapping read the same: no hint at the configuration."""
-    unmapped = refusal(lambda: memex.read(STRANGER, "household/memory/zebra.md"))
-    no_group = refusal(lambda: memex.read(MALLORY, "mallory/memory/zebra.md"))
+    unmapped = refusal(lambda: memex.read(STRANGER, "household/wiki/zebra.md"))
+    no_group = refusal(lambda: memex.read(MALLORY, "mallory/wiki/zebra.md"))
     assert unmapped == no_group == (AccessDenied, ACCESS_DENIED)
     assert "memex" not in ACCESS_DENIED and "stranger" not in ACCESS_DENIED
 
@@ -149,10 +149,10 @@ def _world(base: Path, foreign: dict[str, str], embedder: Embedder | None) -> st
     git(base, "clone", "-q", str(bare), str(work))
     git(work, "checkout", "-q", "-B", "main")
     own = {
-        "alice/memory/one.md": "# One\n\nkestrel filler words\n",
-        "alice/memory/two.md": "# Two\n\nzzqqx filler words\n",
-        "alice/memory/three.md": "# Three\n\nkestrel zzqqx and more filler\n",
-        "household/memory/shared.md": "# Shared\n\nkestrel in the shared area\n",
+        "alice/wiki/one.md": "# One\n\nkestrel filler words\n",
+        "alice/wiki/two.md": "# Two\n\nzzqqx filler words\n",
+        "alice/wiki/three.md": "# Three\n\nkestrel zzqqx and more filler\n",
+        "household/wiki/shared.md": "# Shared\n\nkestrel in the shared area\n",
     }
     write_notes(work, {**own, **foreign})
     git(work, "add", "-A")
@@ -177,8 +177,8 @@ def test_ranking_does_not_depend_on_foreign_areas(
     tmp_path: Path, embedder: Embedder | None
 ) -> None:
     """Two worlds that differ only in bob's area give alice byte-identical results."""
-    kestrels = {f"bob/memory/k{i}.md": f"# K{i}\n\nkestrel kestrel kestrel\n" for i in range(8)}
-    zzqqx = {"bob/memory/z.md": "# Z\n\nzzqqx\n", "bob/aaa/first.md": "# A\n\nfiller\n"}
+    kestrels = {f"bob/wiki/k{i}.md": f"# K{i}\n\nkestrel kestrel kestrel\n" for i in range(8)}
+    zzqqx = {"bob/wiki/z.md": "# Z\n\nzzqqx\n", "bob/aaa/first.md": "# A\n\nfiller\n"}
     first = _world(tmp_path / "kestrels", kestrels, embedder)
     second = _world(tmp_path / "zzqqx", zzqqx, embedder)
     assert first == second
@@ -186,7 +186,7 @@ def test_ranking_does_not_depend_on_foreign_areas(
 
 def test_no_access_messages_name_no_area(memex: Memex) -> None:
     for call in (
-        lambda: memex.read(STRANGER, "household/memory/zebra.md"),
+        lambda: memex.read(STRANGER, "household/wiki/zebra.md"),
         lambda: memex.list(STRANGER, "household"),
         lambda: memex.search(STRANGER, MARKER),
     ):
