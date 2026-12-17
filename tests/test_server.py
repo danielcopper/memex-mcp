@@ -172,10 +172,10 @@ async def test_tools_are_listed_with_their_hints(tmp_path: Path, origin: Origin)
 async def test_own_note_reads_and_foreign_note_does_not(tmp_path: Path, origin: Origin) -> None:
     async with serve(tmp_path, origin) as client:
         alice = token()
-        own = await call(client, alice, "read", path="alice/memory/zebra.md")
+        own = await call(client, alice, "read", path="alice/wiki/zebra.md")
         assert own["isError"] is False
         assert MARKER in cast("str", own["structuredContent"]["content"])
-        foreign = await call(client, alice, "read", path="bob/memory/zebra.md")
+        foreign = await call(client, alice, "read", path="bob/wiki/zebra.md")
         assert foreign["isError"] is True
         assert foreign["content"][0]["text"] == "no such note"
         assert MARKER not in json.dumps(foreign)
@@ -199,7 +199,7 @@ async def test_member_without_memex_group_gets_a_tool_error(tmp_path: Path, orig
         outsider = token(groups=["household"])
         for tool, arguments in (
             ("search", {"query": MARKER}),
-            ("read", {"path": "alice/memory/zebra.md"}),
+            ("read", {"path": "alice/wiki/zebra.md"}),
             ("list", {"area": "alice"}),
         ):
             result = await call(client, outsider, tool, **arguments)
@@ -210,14 +210,14 @@ async def test_member_without_memex_group_gets_a_tool_error(tmp_path: Path, orig
 @pytest.mark.anyio
 async def test_background_loop_picks_up_new_commits(tmp_path: Path, origin: Origin) -> None:
     async with serve(tmp_path, origin, run_loop=True) as client:
-        origin.commit("later", {"household/memory/later.md": "# Later\n\nnumbat sighting\n"})
+        origin.commit("later", {"household/wiki/home/later.md": "# Later\n\nnumbat sighting\n"})
         deadline = time.monotonic() + 10
         hits: list[Hit] = []
         while time.monotonic() < deadline and not hits:
             result = await call(client, token(), "search", query="numbat")
             hits = cast("list[Hit]", result["structuredContent"]["hits"])
             await anyio.sleep(0.05)
-        assert [hit["path"] for hit in hits] == ["household/memory/later.md"]
+        assert [hit["path"] for hit in hits] == ["household/wiki/home/later.md"]
 
 
 @pytest.mark.anyio
@@ -226,9 +226,9 @@ async def test_foreign_and_missing_notes_answer_alike_over_http(
 ) -> None:
     async with serve(tmp_path, origin) as client:
         alice = token()
-        existing = await call(client, alice, "read", path="bob/memory/zebra.md")
-        missing = await call(client, alice, "read", path="bob/memory/no-such-note.md")
-        own_missing = await call(client, alice, "read", path="alice/memory/no-such-note.md")
+        existing = await call(client, alice, "read", path="bob/wiki/zebra.md")
+        missing = await call(client, alice, "read", path="bob/wiki/no-such-note.md")
+        own_missing = await call(client, alice, "read", path="alice/wiki/no-such-note.md")
         assert existing == missing == own_missing
         assert existing["isError"] is True
 
@@ -320,30 +320,31 @@ async def test_background_loop_reports_a_failing_embedder_and_fetch(
 async def test_a_write_over_http_commits_for_the_caller(tmp_path: Path, origin: Origin) -> None:
     async with serving(tmp_path, origin) as (client, memex):
         bob = token(preferred_username="bob")
-        sections = await call(client, bob, "index_sections", path="household/memory")
+        sections = await call(client, bob, "index_sections", path="household/wiki/home")
         assert sections["structuredContent"] == {
-            "index": "household/memory/MEMORY.md",
+            "index": "household/wiki/home/_index.md",
             "exists": False,
             "sections": [],
-            "new_topic": False,
+            "new_topic": True,
         }
         result = await call(
             client,
             bob,
             "create",
-            path="household/memory/bins.md",
+            path="household/wiki/home/bins.md",
             content="# Bins\n\nTuesday\n",
             index_section="House",
             index_line="bin days",
+            topic_description="shared",
         )
         assert result["isError"] is False
         written = result["structuredContent"]
         assert written["pushed"] is True
         assert written["commit"] == git(origin.bare, "rev-parse", "main").strip()
         assert git(origin.bare, "log", "-1", "--format=%an %s", "main").strip() == (
-            "bob memex-mcp: 2 files in household/memory"
+            "bob memex-mcp: 3 files in household/wiki"
         )
-        read = await call(client, bob, "read", path="household/memory/bins.md")
+        read = await call(client, bob, "read", path="household/wiki/home/bins.md")
         assert read["structuredContent"]["version"] == written["version"]
         assert memex.health()["repo"] == "ok"
 
@@ -357,14 +358,14 @@ async def test_foreign_and_missing_notes_refuse_writes_alike_over_http(
         head = git(origin.bare, "rev-parse", "main")
         answers = [
             await call(client, alice, "append", path=path, text="more")
-            for path in ("bob/memory/zebra.md", "bob/memory/no-such-note.md")
+            for path in ("bob/wiki/zebra.md", "bob/wiki/no-such-note.md")
         ]
         answers.append(
             await call(
                 client,
                 alice,
                 "create",
-                path="bob/memory/zebra.md",
+                path="bob/wiki/zebra.md",
                 content="# x\n",
                 index_section="S",
                 index_line="l",
@@ -394,7 +395,7 @@ async def test_a_text_longer_than_a_note_may_be_is_refused_before_the_service(
 ) -> None:
     async with serving(tmp_path, origin) as (client, memex):
         too_long = "x" * (memex.config.write.max_note_bytes + 1)
-        result = await call(client, token(), "append", path="alice/memory/zebra.md", text=too_long)
+        result = await call(client, token(), "append", path="alice/wiki/zebra.md", text=too_long)
         assert result["isError"] is True
         assert "at most 65536 characters" in result["content"][0]["text"]
 
@@ -441,12 +442,12 @@ async def test_with_writing_on_the_instructions_name_the_write_tools(
         assert "`index_sections` before `create`" in instructions
         assert "`edit` the line" in instructions
         assert "`delete` only when asked" in instructions
-        assert "a password the user" in instructions
+        assert "Only save personal facts on request" in instructions
 
 
 @pytest.mark.anyio
 @pytest.mark.parametrize("write", [True, False], ids=["writing-on", "writing-off"])
-async def test_the_instructions_name_the_profile_and_both_topic_lists(
+async def test_the_instructions_describe_on_demand_lookup(
     tmp_path: Path, origin: Origin, write: bool
 ) -> None:
     async with serving(tmp_path, origin, write=write) as (client, _memex):
@@ -461,22 +462,12 @@ async def test_the_instructions_name_the_profile_and_both_topic_lists(
             bearer=token(),
         )
         instructions = " ".join(cast("str", initialized.json()["result"]["instructions"]).split())
-        # What to read the first time memex is worth checking, not at the start of every
-        # conversation, whether writing is on or off.
-        for path in (
-            "`<area>/memory/profile.md`",
-            "`<area>/memory/MEMORY.md`",
-            "`<area>/wiki/_master-index.md`",
-        ):
-            assert path in instructions
-        assert "At the start of a conversation" not in instructions
-        assert "The first time in a conversation that memex is worth checking" in instructions
-        assert "not for a greeting" in instructions
-        assert "Read them once per conversation" in instructions
-        assert "before you search" in instructions
-        # When and where to write, only with writing on.
-        assert ("Write to `memory/`" in instructions) is write
-        assert ("offer once per conversation" in instructions) is write
+        assert "<area>/profile.md" in instructions
+        assert "<area>/wiki/_master-index.md" in instructions
+        assert "/memory/" not in instructions
+        assert "Skip greetings" in instructions
+        assert ("Write durable information" in instructions) is write
+        assert "offer once per conversation" not in instructions
 
 
 @pytest.mark.anyio

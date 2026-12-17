@@ -385,10 +385,10 @@ async def test_refusals_answer_alike_whatever_the_reason(providers: Providers) -
 @pytest.mark.anyio
 async def test_a_token_of_the_extra_issuer_reads_the_same_area(providers: Providers) -> None:
     async with serving(providers) as (client, _memex):
-        own = await call(client, other_token(), "read", path="alice/memory/zebra.md")
+        own = await call(client, other_token(), "read", path="alice/wiki/zebra.md")
         assert own["isError"] is False
         assert MARKER in cast("str", own["structuredContent"]["content"])
-        foreign = await call(client, other_token(), "read", path="bob/memory/zebra.md")
+        foreign = await call(client, other_token(), "read", path="bob/wiki/zebra.md")
         assert foreign["content"][0]["text"] == "no such note"
 
 
@@ -397,9 +397,9 @@ async def test_the_access_group_holds_for_the_extra_issuer(providers: Providers)
     async with serving(providers) as (client, _memex):
         outsider = other_token(groups=["household"])
         for tool, arguments in (
-            ("read", {"path": "household/memory/wifi.md"}),
+            ("read", {"path": "household/wiki/wifi.md"}),
             ("areas", {}),
-            ("append", {"path": "household/memory/wifi.md", "text": "more"}),
+            ("append", {"path": "household/wiki/wifi.md", "text": "more"}),
         ):
             result = await call(client, outsider, tool, **arguments)
             assert result["isError"] is True, tool
@@ -413,7 +413,7 @@ async def test_each_write_names_the_client_it_came_through(
     async with serving(providers) as (client, _memex):
         for bearer in (signed(), other_token()):
             result = await call(
-                client, bearer, "append", path="alice/memory/zebra.md", text="one more line"
+                client, bearer, "append", path="alice/wiki/zebra.md", text="one more line"
             )
             assert result["isError"] is False
     trailers = git(

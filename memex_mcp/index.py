@@ -35,13 +35,13 @@ from typing import cast
 import sqlite_vec
 
 from memex_mcp.markdown import chunk_note, title_of
-from memex_mcp.rights import NOTE_SUFFIX, is_utf8, note_area
+from memex_mcp.rights import NOTE_SUFFIX, WORKSPACE, is_utf8, note_area
 
 log = logging.getLogger(__name__)
 
 # Bump whenever the tables or what goes into them change; a database with a
 # different version is discarded and rebuilt.
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 ARCHIVE_SEGMENT = "archive"
 # A note's path has at least two segments: its area, then its file name.
@@ -106,6 +106,7 @@ def is_indexable(root: Path, relative: str, areas: frozenset[str]) -> bool:
     parts = PurePosixPath(relative).parts
     if (
         len(parts) < _MIN_NOTE_SEGMENTS
+        or parts[1] == WORKSPACE
         or parts[0] not in areas
         or not parts[-1].endswith(NOTE_SUFFIX)
     ):
@@ -120,6 +121,10 @@ def is_indexable(root: Path, relative: str, areas: frozenset[str]) -> bool:
     return current.is_file()
 
 
+def _visible_folders(names: list[str], area_root: bool) -> list[str]:
+    return sorted(d for d in names if not d.startswith(".") and not (area_root and d == WORKSPACE))
+
+
 def iter_notes(root: Path, areas: frozenset[str]) -> Iterator[str]:
     """Every indexable note in the configured areas, as a repo-relative POSIX path.
 
@@ -131,8 +136,8 @@ def iter_notes(root: Path, areas: frozenset[str]) -> Iterator[str]:
         if top.is_symlink() or not top.is_dir():
             continue
         for dirpath, dirnames, filenames in os.walk(top, followlinks=False):
-            dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
             base = Path(dirpath)
+            dirnames[:] = _visible_folders(dirnames, base == top)
             for name in sorted(filenames):
                 relative = (base / name).relative_to(root).as_posix()
                 if is_indexable(root, relative, areas):

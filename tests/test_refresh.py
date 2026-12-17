@@ -41,40 +41,40 @@ def paths(memex: Memex, query: str) -> list[str]:
 def test_prepare_clones_from_the_remote(memex: Memex, origin: Origin) -> None:
     assert (memex.root / ".git").exists()
     assert memex.index.get_meta("head") == git(origin.work, "rev-parse", "HEAD").strip()
-    assert "alice/memory/bike-repair.md" in paths(memex, "degreaser")
+    assert "alice/wiki/bike-repair.md" in paths(memex, "degreaser")
 
 
 def test_refresh_reindexes_only_what_changed(memex: Memex, origin: Origin) -> None:
-    untouched = memex.index.chunk_ids_for("alice/memory/zebra.md")
-    changed_before = memex.index.chunk_ids_for("alice/memory/bike-repair.md")
+    untouched = memex.index.chunk_ids_for("alice/wiki/zebra.md")
+    changed_before = memex.index.chunk_ids_for("alice/wiki/bike-repair.md")
     git(origin.work, "mv", "alice/wiki/networking.md", "alice/wiki/network.md")
     new_head = origin.commit(
         "edit, add, delete, rename",
         notes={
-            "alice/memory/bike-repair.md": "# Bike repair\n\nNow the workshop does it.\n",
-            "alice/memory/new.md": "# New\n\nA fresh quokka note.\n",
-            "household/memory/küche.md": "# Küche\n\nDer Herd braucht einen Kundendienst.\n",
+            "alice/wiki/bike-repair.md": "# Bike repair\n\nNow the workshop does it.\n",
+            "alice/wiki/new.md": "# New\n\nA fresh quokka note.\n",
+            "household/wiki/küche.md": "# Küche\n\nDer Herd braucht einen Kundendienst.\n",
         },
-        remove=("bob/memory/garden.md",),
+        remove=("bob/wiki/garden.md",),
     )
     assert memex.refresh() is True
     assert memex.index.get_meta("head") == new_head
-    assert paths(memex, "workshop") == ["alice/memory/bike-repair.md"]
+    assert paths(memex, "workshop") == ["alice/wiki/bike-repair.md"]
     assert paths(memex, "tube") == []
-    assert paths(memex, "quokka") == ["alice/memory/new.md"]
+    assert paths(memex, "quokka") == ["alice/wiki/new.md"]
     assert paths(memex, "dhcp") == ["alice/wiki/network.md"]
-    assert paths(memex, "kundendienst") == ["household/memory/küche.md"]
-    assert "bob/memory/garden.md" not in memex.index.paths()
+    assert paths(memex, "kundendienst") == ["household/wiki/küche.md"]
+    assert "bob/wiki/garden.md" not in memex.index.paths()
     assert "alice/wiki/networking.md" not in memex.index.paths()
     # The untouched note kept its rows; the edited one got new ones.
-    assert memex.index.chunk_ids_for("alice/memory/zebra.md") == untouched
-    assert not set(memex.index.chunk_ids_for("alice/memory/bike-repair.md")) & set(changed_before)
+    assert memex.index.chunk_ids_for("alice/wiki/zebra.md") == untouched
+    assert not set(memex.index.chunk_ids_for("alice/wiki/bike-repair.md")) & set(changed_before)
 
 
 def test_refresh_without_news_changes_nothing(memex: Memex) -> None:
-    before = memex.index.chunk_ids_for("alice/memory/zebra.md")
+    before = memex.index.chunk_ids_for("alice/wiki/zebra.md")
     assert memex.refresh() is True
-    assert memex.index.chunk_ids_for("alice/memory/zebra.md") == before
+    assert memex.index.chunk_ids_for("alice/wiki/zebra.md") == before
 
 
 def test_failed_fetch_keeps_serving_the_last_state(
@@ -82,12 +82,12 @@ def test_failed_fetch_keeps_serving_the_last_state(
 ) -> None:
     head = memex.index.get_meta("head")
     git(memex.root, "remote", "set-url", "origin", str(origin.bare.parent / "gone.git"))
-    origin.commit("not reachable", {"alice/memory/later.md": "# Later\n\nwombat\n"})
+    origin.commit("not reachable", {"alice/wiki/later.md": "# Later\n\nwombat\n"})
     with caplog.at_level(logging.WARNING, logger="memex_mcp.service"):
         assert memex.refresh() is False
     assert "serving the last state" in caplog.text
     assert memex.index.get_meta("head") == head
-    assert paths(memex, "tube") == ["alice/memory/bike-repair.md"]
+    assert paths(memex, "tube") == ["alice/wiki/bike-repair.md"]
     assert paths(memex, "wombat") == []
 
 
@@ -95,16 +95,16 @@ def test_restart_catches_up_incrementally(tmp_path: Path, origin: Origin) -> Non
     config = make_config(tmp_path, origin)
     first = Memex.from_config(config, embedder=None)
     first.prepare()
-    untouched = first.index.chunk_ids_for("alice/memory/zebra.md")
+    untouched = first.index.chunk_ids_for("alice/wiki/zebra.md")
     first.index.close()
-    origin.commit("while down", {"alice/memory/new.md": "# New\n\nplatypus\n"})
+    origin.commit("while down", {"alice/wiki/new.md": "# New\n\nplatypus\n"})
     git(Path(config.repo.path), "pull", "-q", "--ff-only")
     second = Memex.from_config(config, embedder=None)
     second.prepare()
     try:
         assert second.index.fresh is False
-        assert second.index.chunk_ids_for("alice/memory/zebra.md") == untouched
-        assert paths(second, "platypus") == ["alice/memory/new.md"]
+        assert second.index.chunk_ids_for("alice/wiki/zebra.md") == untouched
+        assert paths(second, "platypus") == ["alice/wiki/new.md"]
     finally:
         second.index.close()
 
@@ -122,7 +122,7 @@ def test_schema_version_change_rebuilds(memex: Memex, tmp_path: Path, origin: Or
     try:
         assert reopened.index.fresh is True
         assert reopened.index.get_meta("schema_version") == str(SCHEMA_VERSION)
-        assert "alice/memory/bike-repair.md" in paths(reopened, "degreaser")
+        assert "alice/wiki/bike-repair.md" in paths(reopened, "degreaser")
     finally:
         reopened.index.close()
 
@@ -135,7 +135,7 @@ def test_missing_database_rebuilds(memex: Memex, tmp_path: Path, origin: Origin)
     reopened = _reopen(tmp_path, origin)
     try:
         assert reopened.index.fresh is True
-        assert "alice/memory/bike-repair.md" in paths(reopened, "degreaser")
+        assert "alice/wiki/bike-repair.md" in paths(reopened, "degreaser")
     finally:
         reopened.index.close()
 
@@ -162,7 +162,7 @@ def test_new_chunks_get_vectors_and_a_failed_round_resumes(tmp_path: Path, origi
     try:
         assert memex.backfill() > 0
         assert memex.index.missing_vectors(10) == []
-        origin.commit("new", {"household/memory/plants.md": "# Plants\n\nwatering plan\n"})
+        origin.commit("new", {"household/wiki/plants.md": "# Plants\n\nwatering plan\n"})
         memex.embedder = FailingEmbedder()
         memex.refresh()
         assert memex.backfill() == 0
@@ -336,9 +336,9 @@ def test_a_timed_out_git_call_keeps_the_remote_out_of_the_error(tmp_path: Path) 
 def _commit_undecodable_name(origin: Origin) -> str:
     """A writer commits a note whose file name is not UTF-8, next to a good one."""
     # os.fsdecode turns the byte 0xff into a surrogate, the way os.walk reports it.
-    bad = origin.work / "alice" / "memory" / os.fsdecode(b"\xff-latin1.md")
+    bad = origin.work / "alice" / "wiki" / os.fsdecode(b"\xff-latin1.md")
     bad.write_bytes(b"# Bad name\n\nhidden marmot\n")
-    return origin.commit("bad name", {"alice/memory/good.md": "# Good\n\nvisible ocelot\n"})
+    return origin.commit("bad name", {"alice/wiki/good.md": "# Good\n\nvisible ocelot\n"})
 
 
 def test_a_non_utf8_file_name_is_skipped_on_refresh_and_restart(
@@ -348,14 +348,14 @@ def test_a_non_utf8_file_name_is_skipped_on_refresh_and_restart(
     with caplog.at_level(logging.WARNING, logger="memex_mcp.index"):
         assert memex.refresh() is True
     assert memex.index.get_meta("head") == head
-    assert paths(memex, "ocelot") == ["alice/memory/good.md"]
+    assert paths(memex, "ocelot") == ["alice/wiki/good.md"]
     assert paths(memex, "marmot") == []
     assert "not valid UTF-8" in caplog.text
     memex.index.close()
     restarted = Memex.from_config(make_config(tmp_path, origin), embedder=None)
     restarted.prepare()
     try:
-        assert paths(restarted, "ocelot") == ["alice/memory/good.md"]
+        assert paths(restarted, "ocelot") == ["alice/wiki/good.md"]
     finally:
         restarted.index.close()
 
@@ -371,8 +371,8 @@ def test_a_non_utf8_file_name_is_skipped_on_a_fresh_index(
         # Recognised by its name, before anything tries to read or store it.
         assert "not valid UTF-8" in caplog.text
         assert memex.index.fresh is True
-        assert paths(memex, "ocelot") == ["alice/memory/good.md"]
-        assert paths(memex, "degreaser")[0] == "alice/memory/bike-repair.md"
+        assert paths(memex, "ocelot") == ["alice/wiki/good.md"]
+        assert paths(memex, "degreaser")[0] == "alice/wiki/bike-repair.md"
     finally:
         memex.index.close()
 
@@ -381,14 +381,14 @@ def test_a_non_utf8_file_name_is_skipped_on_a_fresh_index(
 def test_an_unreadable_note_does_not_stop_indexing(
     memex: Memex, caplog: pytest.LogCaptureFixture
 ) -> None:
-    locked = memex.root / "alice/memory/zebra.md"
+    locked = memex.root / "alice/wiki/zebra.md"
     locked.chmod(0)
     try:
         with caplog.at_level(logging.WARNING, logger="memex_mcp.index"):
             assert memex.index.rebuild(memex.root) > 0
-        assert "alice/memory/zebra.md" not in memex.index.paths()
-        assert paths(memex, "degreaser")[0] == "alice/memory/bike-repair.md"
-        assert "skipping alice/memory/zebra.md" in caplog.text
+        assert "alice/wiki/zebra.md" not in memex.index.paths()
+        assert paths(memex, "degreaser")[0] == "alice/wiki/bike-repair.md"
+        assert "skipping alice/wiki/zebra.md" in caplog.text
     finally:
         locked.chmod(0o644)
 
@@ -424,7 +424,7 @@ def test_first_note_of_an_area_failing_half_way_does_not_stop_prepare(
     memex.prepare()
     try:
         assert "alice/0-poisoned.md" not in memex.index.paths()
-        assert paths(memex, "degreaser")[0] == "alice/memory/bike-repair.md"
+        assert paths(memex, "degreaser")[0] == "alice/wiki/bike-repair.md"
         assert paths(memex, POISON) == []
     finally:
         memex.index.close()
@@ -439,13 +439,13 @@ def test_first_note_of_a_new_area_failing_half_way_does_not_stop_refresh(
     try:
         origin.commit(
             "dave arrives",
-            {"dave/0-poisoned.md": POISONED, "dave/memory/later.md": "# Later\n\nquokka\n"},
+            {"dave/0-poisoned.md": POISONED, "dave/wiki/later.md": "# Later\n\nquokka\n"},
         )
         _fail_after_first_chunk(monkeypatch)
         assert memex.refresh() is True
         dave = Identity("dave", frozenset({"memex"}), "claude-code")
         hits = memex.search(dave, "quokka")["hits"]
-        assert [h["path"] for h in hits] == ["dave/memory/later.md"]
+        assert [h["path"] for h in hits] == ["dave/wiki/later.md"]
     finally:
         memex.index.close()
 
@@ -476,7 +476,7 @@ def test_only_configured_areas_are_indexed(
 def test_a_changed_area_set_rebuilds(tmp_path: Path, origin: Origin) -> None:
     # dave's notes are in the clone before dave is configured: no new commit
     # will bring them, only the changed configuration can.
-    origin.commit("dave", {"dave/memory/note.md": "# Dave\n\nwombat\n"})
+    origin.commit("dave", {"dave/wiki/note.md": "# Dave\n\nwombat\n"})
     first = Memex.from_config(make_config(tmp_path, origin), embedder=None)
     first.prepare()
     assert not [p for p in first.index.paths() if p.startswith("dave/")]
@@ -485,6 +485,6 @@ def test_a_changed_area_set_rebuilds(tmp_path: Path, origin: Origin) -> None:
     second.prepare()
     try:
         dave = Identity("dave", frozenset({"memex"}), "claude-code")
-        assert [h["path"] for h in second.search(dave, "wombat")["hits"]] == ["dave/memory/note.md"]
+        assert [h["path"] for h in second.search(dave, "wombat")["hits"]] == ["dave/wiki/note.md"]
     finally:
         second.index.close()

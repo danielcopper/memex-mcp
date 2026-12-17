@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator
-from functools import partial
 from pathlib import Path
 from typing import cast
 
@@ -12,7 +11,7 @@ import pytest
 
 import memex_mcp.rights as rights_module
 from memex_mcp.config import build_config, load_config
-from memex_mcp.notes import CHANGED_SINCE_READ, TOPICS_SECTION_TAKEN, version_of
+from memex_mcp.notes import CHANGED_SINCE_READ, version_of
 from memex_mcp.rights import (
     ACCESS_DENIED,
     FORBIDDEN_CHARACTER,
@@ -42,18 +41,16 @@ from tests.conftest import (
 from tests.test_config import EXAMPLE
 from tests.test_paths import ATTACKS
 
-# Topics in alice's area, with indexes in both formats.
 TOPICS: dict[str, str] = {
-    "alice/memory/homelab/MEMORY.md": (
-        "# homelab\n\n## Services\n\n- [dns.md](dns.md) — DNS\n\n"
-        "## Hardware\n\n- [ups.md](ups.md) — UPS\n"
+    "alice/wiki/homelab/_index.md": (
+        "# homelab\n\n## Services\n\n- [[dns]] — DNS\n\n## Hardware\n\n- [[ups]] — UPS\n"
     ),
-    "alice/memory/homelab/dns.md": "# DNS\n\nThe resolver runs on the router.\n",
-    "alice/memory/homelab/ups.md": "# UPS\n\nThe battery lasts ten minutes.\n",
+    "alice/wiki/homelab/dns.md": "# DNS\n\nThe resolver runs on the router.\n",
+    "alice/wiki/homelab/ups.md": "# UPS\n\nThe battery lasts ten minutes.\n",
     "alice/wiki/_master-index.md": "# Wiki\n\n- [[wiki/networking/_index|Networking]]\n",
     "alice/wiki/networking/_index.md": "# Networking\n\n## Basics\n- [[dhcp]] — leases\n",
     "alice/wiki/networking/dhcp.md": "# DHCP\n\nLeases last a day.\n",
-    "alice/memory/CLAUDE.md": "# Instructions\n",
+    "alice/wiki/CLAUDE.md": "# Instructions\n",
 }
 
 LINE = "what the note holds"
@@ -108,7 +105,7 @@ def clone_file(memex: Memex, path: str) -> str:
 def create(
     memex: Memex, identity: Identity, path: str, content: str = "# New\n\nText.\n"
 ) -> WriteResult:
-    return memex.create(identity, path, content, IndexLine("Notes", LINE))
+    return memex.create(identity, path, content, IndexLine("Notes", LINE, "notes"))
 
 
 # -- rights ------------------------------------------------------------
@@ -129,7 +126,7 @@ CASES = [(identity, area) for identity in IDENTITIES for area in AREAS]
 @pytest.mark.parametrize("case", CASES, ids=[f"{i.username}-{a}" for i, a in CASES])
 def test_create_matrix(memex: Memex, remote: Remote, case: tuple[Identity, str]) -> None:
     identity, area = case
-    path = f"{area}/memory/from-{identity.username}.md"
+    path = f"{area}/wiki/notes/from-{identity.username}.md"
     allowed = WRITES[identity.username]
     head, pushes = remote.head(), remote.pushes()
     if allowed is not None and area in allowed:
@@ -146,7 +143,7 @@ def test_create_matrix(memex: Memex, remote: Remote, case: tuple[Identity, str])
 
 
 WRITE_CALLS: dict[str, Callable[[Memex, Identity, str], object]] = {
-    "create": lambda m, i, p: m.create(i, p, "# x\n", IndexLine("Notes", LINE)),
+    "create": lambda m, i, p: m.create(i, p, "# x\n", IndexLine("Notes", LINE, "notes")),
     "append": lambda m, i, p: m.append(i, p, "more"),
     "edit": lambda m, i, p: m.edit(i, p, "zebracode", "changed"),
     "delete": lambda m, i, p: m.delete(i, p, "0" * 40),
@@ -167,11 +164,11 @@ def test_foreign_and_missing_notes_answer_alike(memex: Memex, remote: Remote, to
     answers = {
         refusal(lambda path=path: call(memex, ALICE, path))
         for path in (
-            "bob/memory/zebra.md",  # foreign, exists
-            "bob/memory/no-such-note.md",  # foreign, missing
-            "nobody/memory/zebra.md",  # no such area
-            "alice/memory/no-such-note.md",  # own area, missing
-            "alice/memory/no-such-folder/zebra.md",  # own area, missing folder
+            "bob/wiki/zebra.md",  # foreign, exists
+            "bob/wiki/no-such-note.md",  # foreign, missing
+            "nobody/wiki/zebra.md",  # no such area
+            "alice/wiki/no-such-note.md",  # own area, missing
+            "alice/wiki/no-such-folder/zebra.md",  # own area, missing folder
         )
     }
     assert answers == {(NotFound, NOTE_NOT_FOUND)}
@@ -181,7 +178,7 @@ def test_foreign_and_missing_notes_answer_alike(memex: Memex, remote: Remote, to
 def test_create_in_a_foreign_area_answers_like_a_missing_area(memex: Memex) -> None:
     answers = {
         refusal(lambda path=path: create(memex, ALICE, path))
-        for path in ("bob/memory/zebra.md", "bob/memory/new.md", "nobody/memory/new.md")
+        for path in ("bob/wiki/zebra.md", "bob/wiki/new.md", "nobody/wiki/new.md")
     }
     assert answers == {(NotFound, NOTE_NOT_FOUND)}
 
@@ -201,7 +198,7 @@ def test_foreign_writes_are_refused_without_touching_the_clone(
             return _original(self, *args, **kw)
 
         monkeypatch.setattr(Path, name, spy)
-    for path in ("bob/memory/zebra.md", "bob/memory/missing.md", "nobody/memory/x.md"):
+    for path in ("bob/wiki/zebra.md", "bob/wiki/missing.md", "nobody/wiki/x.md"):
         refusal(lambda path=path: WRITE_CALLS[tool](memex, ALICE, path))
     assert touched == []
 
@@ -210,7 +207,7 @@ def test_foreign_writes_are_refused_without_touching_the_clone(
 def test_no_access_gets_the_one_fixed_text(memex: Memex, tool: str) -> None:
     for identity in (MALLORY, STRANGER):
         kind, message = refusal(
-            lambda i=identity: WRITE_CALLS[tool](memex, i, "household/memory/x.md")
+            lambda i=identity: WRITE_CALLS[tool](memex, i, "household/wiki/x.md")
         )
         assert (kind, message) == (AccessDenied, ACCESS_DENIED)
 
@@ -218,15 +215,15 @@ def test_no_access_gets_the_one_fixed_text(memex: Memex, tool: str) -> None:
 def test_household_needs_the_group_to_write_even_for_the_owner(memex: Memex) -> None:
     alice_alone = Identity("alice", frozenset({"memex"}), "claude-code")
     with pytest.raises(NotFound):
-        create(memex, alice_alone, "household/memory/new.md")
-    assert create(memex, alice_alone, "alice/memory/new.md")["pushed"] is True
+        create(memex, alice_alone, "household/wiki/notes/new.md")
+    assert create(memex, alice_alone, "alice/wiki/notes/new.md")["pushed"] is True
 
 
 # -- path rules --------------------------------------------------------
 
 
 @pytest.mark.parametrize("tool", list(WRITE_CALLS))
-@pytest.mark.parametrize("path", [*ATTACKS, "alice/memory/a\nb.md", "alice/memory/a\rb.md"])
+@pytest.mark.parametrize("path", [*ATTACKS, "alice/wiki/a\nb.md", "alice/wiki/a\rb.md"])
 def test_writes_refuse_path_attacks(memex: Memex, remote: Remote, tool: str, path: str) -> None:
     head = remote.head()
     with pytest.raises((AccessDenied, NotFound)):
@@ -237,14 +234,14 @@ def test_writes_refuse_path_attacks(memex: Memex, remote: Remote, tool: str, pat
 @pytest.mark.parametrize("char", ["\n", "\r", "\t", "\x1b", "\u2028"], ids=repr)
 def test_a_control_character_or_line_break_in_the_path_is_refused(memex: Memex, char: str) -> None:
     with pytest.raises(AccessDenied, match=re.escape(FORBIDDEN_CHARACTER)):
-        create(memex, ALICE, f"alice/memory/a{char}b.md")
+        create(memex, ALICE, f"alice/wiki/a{char}b.md")
 
 
 @pytest.mark.parametrize(
     "path", ["alice/notes.md", "alice/archive/x.md", "alice/memory.md", "household/x.md"]
 )
 @pytest.mark.parametrize("tool", list(WRITE_CALLS))
-def test_writes_outside_memory_and_wiki_are_refused(
+def test_writes_outside_profile_and_wiki_are_refused(
     memex: Memex, origin: Origin, tool: str, path: str
 ) -> None:
     origin.commit("outside", {path: "# Outside\n\nzebracode\n"})
@@ -255,13 +252,13 @@ def test_writes_outside_memory_and_wiki_are_refused(
 
 
 def test_a_symlink_on_the_path_is_refused_for_writing(memex: Memex) -> None:
-    (memex.root / "alice/memory/elsewhere").symlink_to("../../bob/memory")
-    (memex.root / "alice/memory/alias.md").symlink_to("zebra.md")
+    (memex.root / "alice/wiki/elsewhere").symlink_to("../../bob/wiki")
+    (memex.root / "alice/wiki/alias.md").symlink_to("zebra.md")
     with pytest.raises(NotFound):
-        create(memex, ALICE, "alice/memory/elsewhere/new.md")
+        create(memex, ALICE, "alice/wiki/elsewhere/new.md")
     with pytest.raises(NotFound):
-        memex.append(ALICE, "alice/memory/alias.md", "more")
-    assert not (memex.root / "bob/memory/new.md").exists()
+        memex.append(ALICE, "alice/wiki/alias.md", "more")
+    assert not (memex.root / "bob/wiki/new.md").exists()
 
 
 def test_an_area_directory_that_is_a_symlink_is_refused(tmp_path: Path, origin: Origin) -> None:
@@ -271,8 +268,8 @@ def test_an_area_directory_that_is_a_symlink_is_refused(tmp_path: Path, origin: 
         (memex.root / "evil").symlink_to("bob")
         eve = Identity("eve", frozenset({"memex"}), "claude-code")
         with pytest.raises(NotFound):
-            create(memex, eve, "evil/memory/new.md")
-        assert not (memex.root / "bob/memory/new.md").exists()
+            create(memex, eve, "evil/wiki/new.md")
+        assert not (memex.root / "bob/wiki/new.md").exists()
     finally:
         memex.index.close()
 
@@ -284,13 +281,13 @@ def test_an_area_directory_that_is_a_symlink_is_refused(tmp_path: Path, origin: 
 @pytest.mark.parametrize(
     ("path", "message"),
     [
-        ("alice/memory/CLAUDE.md", PROTECTED_FILE),
+        ("alice/wiki/CLAUDE.md", PROTECTED_FILE),
         ("alice/wiki/networking/AGENTS.md", PROTECTED_FILE),
-        ("alice/memory/homelab/CLAUDE.md", PROTECTED_FILE),
-        ("alice/memory/homelab/MEMORY.md", INDEX_FILE),
+        ("alice/wiki/homelab/CLAUDE.md", PROTECTED_FILE),
+        ("alice/wiki/homelab/_index.md", INDEX_FILE),
         ("alice/wiki/networking/_index.md", INDEX_FILE),
         ("alice/wiki/_master-index.md", INDEX_FILE),
-        ("alice/memory/MEMORY.md", INDEX_FILE),
+        ("alice/wiki/MEMORY.md", INDEX_FILE),
     ],
 )
 def test_protected_and_index_files_are_never_written(
@@ -309,25 +306,26 @@ def test_protected_and_index_files_are_never_written(
 
 
 def test_create_refuses_an_existing_note(memex: Memex, remote: Remote) -> None:
+    create(memex, ALICE, "alice/wiki/test/zebra.md")
     head = remote.head()
     with pytest.raises(InvalidRequest, match=re.escape(EXISTS)):
-        create(memex, ALICE, "alice/memory/zebra.md")
-    assert "zebracode" in clone_file(memex, "alice/memory/zebra.md")
+        create(memex, ALICE, "alice/wiki/test/zebra.md", "# Replacement")
+    assert clone_file(memex, "alice/wiki/test/zebra.md") == "# New\n\nText.\n"
     assert remote.head() == head
 
 
 def test_append_adds_at_the_end_and_never_creates(memex: Memex, remote: Remote) -> None:
-    result = memex.append(ALICE, "alice/memory/zebra.md", "- a new line")
-    assert remote.show("alice/memory/zebra.md").endswith("alice private note\n- a new line\n")
-    assert result.get("version") == version_of((memex.root / "alice/memory/zebra.md").read_bytes())
+    result = memex.append(ALICE, "alice/wiki/zebra.md", "- a new line")
+    assert remote.show("alice/wiki/zebra.md").endswith("alice private note\n- a new line\n")
+    assert result.get("version") == version_of((memex.root / "alice/wiki/zebra.md").read_bytes())
     with pytest.raises(NotFound, match=re.escape(NOTE_NOT_FOUND)):
-        memex.append(ALICE, "alice/memory/nothing.md", "text")
-    assert not (memex.root / "alice/memory/nothing.md").exists()
+        memex.append(ALICE, "alice/wiki/nothing.md", "text")
+    assert not (memex.root / "alice/wiki/nothing.md").exists()
 
 
 def test_edit_replaces_one_passage(memex: Memex, remote: Remote) -> None:
-    memex.edit(ALICE, "alice/memory/bike-repair.md", "every week", "every month")
-    assert "cleaned every month with degreaser" in remote.show("alice/memory/bike-repair.md")
+    memex.edit(ALICE, "alice/wiki/bike-repair.md", "every week", "every month")
+    assert "cleaned every month with degreaser" in remote.show("alice/wiki/bike-repair.md")
 
 
 @pytest.mark.parametrize(
@@ -339,23 +337,23 @@ def test_edit_needs_exactly_one_occurrence(
 ) -> None:
     head = remote.head()
     with pytest.raises(InvalidRequest, match=re.escape(message)):
-        memex.edit(ALICE, "alice/memory/bike-repair.md", old_text, "x")
+        memex.edit(ALICE, "alice/wiki/bike-repair.md", old_text, "x")
     assert remote.head() == head
 
 
 def test_edit_checks_the_version_when_given(memex: Memex, remote: Remote) -> None:
-    read = memex.read(ALICE, "alice/memory/zebra.md")
+    read = memex.read(ALICE, "alice/wiki/zebra.md")
     head = remote.head()
     with pytest.raises(InvalidRequest, match=re.escape(CHANGED_SINCE_READ)):
-        memex.edit(ALICE, "alice/memory/zebra.md", "private", "secret", version="0" * 40)
+        memex.edit(ALICE, "alice/wiki/zebra.md", "private", "secret", version="0" * 40)
     assert remote.head() == head
-    result = memex.edit(ALICE, "alice/memory/zebra.md", "private", "own", version=read["version"])
+    result = memex.edit(ALICE, "alice/wiki/zebra.md", "private", "own", version=read["version"])
     assert result["pushed"] is True
-    assert memex.read(ALICE, "alice/memory/zebra.md")["version"] == result.get("version")
+    assert memex.read(ALICE, "alice/wiki/zebra.md")["version"] == result.get("version")
 
 
 def test_delete_needs_the_version_read_returned(memex: Memex, remote: Remote) -> None:
-    path = "alice/memory/archive/old-bike.md"
+    path = "alice/wiki/archive/old-bike.md"
     read = memex.read(ALICE, path)
     head = remote.head()
     for wrong, message in (("0" * 40, CHANGED_SINCE_READ), ("", "needs the note's version")):
@@ -368,17 +366,16 @@ def test_delete_needs_the_version_read_returned(memex: Memex, remote: Remote) ->
     result = memex.delete(ALICE, path, memex.read(ALICE, path)["version"])
     assert "version" not in result
     assert remote.log_of("%s") == f"memex-mcp: delete {path}"
-    # The emptied folder goes too; the area's memory folder stays.
-    assert not (memex.root / "alice/memory/archive").exists()
-    assert (memex.root / "alice/memory").is_dir()
+    assert not (memex.root / "alice/wiki/archive").exists()
+    assert (memex.root / "alice/wiki").is_dir()
     with pytest.raises(NotFound):
         memex.read(ALICE, path)
 
 
 def test_delete_leaves_the_index_line(topics: Memex, remote: Remote) -> None:
-    path = "alice/memory/homelab/dns.md"
+    path = "alice/wiki/homelab/dns.md"
     topics.delete(ALICE, path, topics.read(ALICE, path)["version"])
-    assert "[dns.md](dns.md)" in remote.show("alice/memory/homelab/MEMORY.md")
+    assert "[[dns]]" in remote.show("alice/wiki/homelab/_index.md")
 
 
 # -- size and secrets --------------------------------------------------
@@ -397,16 +394,16 @@ TOO_LARGE = "the note would be too large; create a new note instead"
 
 def test_a_note_may_reach_the_size_limit_but_not_pass_it(small: Memex) -> None:
     exactly = "x" * 99 + "\n"
-    assert small.create(ALICE, "alice/memory/daily/full.md", exactly)["pushed"] is True
+    assert small.create(ALICE, "alice/wiki/daily/full.md", exactly)["pushed"] is True
     with pytest.raises(InvalidRequest, match=re.escape(TOO_LARGE)):
-        small.create(ALICE, "alice/memory/daily/over.md", "x" * 100 + "\n")
+        small.create(ALICE, "alice/wiki/daily/over.md", "x" * 100 + "\n")
     # Bytes, not characters: 50 two-byte letters are 100 bytes, plus the line break.
     with pytest.raises(InvalidRequest, match=re.escape(TOO_LARGE)):
-        small.create(ALICE, "alice/memory/daily/umlaut.md", "ä" * 50)
+        small.create(ALICE, "alice/wiki/daily/umlaut.md", "ä" * 50)
 
 
 def test_append_and_edit_may_not_pass_the_size_limit(small: Memex, remote: Remote) -> None:
-    path = "alice/memory/zebra.md"
+    path = "alice/wiki/zebra.md"
     size = len((small.root / path).read_bytes())
     head = remote.head()
     with pytest.raises(InvalidRequest, match=re.escape(TOO_LARGE)):
@@ -426,12 +423,16 @@ TOKEN = "gh" + "p_" + "Zz9" * 12
 
 
 SECRET_CALLS: list[Callable[[Memex], object]] = [
-    lambda m: m.create(ALICE, "alice/memory/t.md", f"token {TOKEN}\n", IndexLine("Notes", LINE)),
-    lambda m: m.create(ALICE, "alice/memory/t.md", "# T\n", IndexLine("Notes", f"token {TOKEN}")),
-    lambda m: m.create(ALICE, "alice/memory/t.md", "# T\n", IndexLine(TOKEN, LINE)),
-    lambda m: m.create(ALICE, "alice/memory/daily/t.md", f"token {TOKEN}\n"),
-    lambda m: m.append(ALICE, "alice/memory/zebra.md", f"token {TOKEN}"),
-    lambda m: m.edit(ALICE, "alice/memory/zebra.md", "private", TOKEN),
+    lambda m: m.create(
+        ALICE, "alice/wiki/notes/t.md", f"token {TOKEN}\n", IndexLine("Notes", LINE, "notes")
+    ),
+    lambda m: m.create(
+        ALICE, "alice/wiki/notes/t.md", "# T\n", IndexLine("Notes", f"token {TOKEN}", "notes")
+    ),
+    lambda m: m.create(ALICE, "alice/wiki/notes/t.md", "# T\n", IndexLine(TOKEN, LINE, "notes")),
+    lambda m: m.create(ALICE, "alice/wiki/daily/t.md", f"token {TOKEN}\n"),
+    lambda m: m.append(ALICE, "alice/wiki/zebra.md", f"token {TOKEN}"),
+    lambda m: m.edit(ALICE, "alice/wiki/zebra.md", "private", TOKEN),
 ]
 
 
@@ -452,13 +453,13 @@ def test_a_secret_in_any_new_text_is_refused_without_its_value(
 
 
 def test_a_secret_already_in_a_note_does_not_block_appending(memex: Memex, origin: Origin) -> None:
-    origin.commit("old", {"alice/memory/keys.md": f"# Keys\n\nold {TOKEN}\n"})
+    origin.commit("old", {"alice/wiki/keys.md": f"# Keys\n\nold {TOKEN}\n"})
     memex.refresh()
-    assert memex.append(ALICE, "alice/memory/keys.md", "a harmless line")["pushed"] is True
+    assert memex.append(ALICE, "alice/wiki/keys.md", "a harmless line")["pushed"] is True
 
 
 def test_a_password_in_prose_is_allowed(memex: Memex) -> None:
-    result = memex.append(ALICE, "household/memory/wifi.md", "Guest password: Sommer-2026!")
+    result = memex.append(ALICE, "household/wiki/wifi.md", "Guest password: Sommer-2026!")
     assert result["pushed"] is True
 
 
@@ -469,30 +470,30 @@ def test_create_adds_the_line_at_the_end_of_an_existing_section(
     topics: Memex, remote: Remote
 ) -> None:
     result = topics.create(
-        ALICE, "alice/memory/homelab/vpn.md", "# VPN\n", IndexLine("Services", "VPN")
+        ALICE, "alice/wiki/homelab/vpn.md", "# VPN\n", IndexLine("Services", "VPN")
     )
-    assert result.get("index") == "alice/memory/homelab/MEMORY.md"
-    index = remote.show("alice/memory/homelab/MEMORY.md")
-    assert "- [dns.md](dns.md) — DNS\n- [vpn.md](vpn.md) — VPN\n\n## Hardware" in index
+    assert result.get("index") == "alice/wiki/homelab/_index.md"
+    index = remote.show("alice/wiki/homelab/_index.md")
+    assert "- [[dns]] — DNS\n- [[vpn]] — VPN\n\n## Hardware" in index
     assert remote.log_of("%B").strip() == (
-        "memex-mcp: 2 files in alice/memory/homelab\n\n"
-        "create alice/memory/homelab/vpn.md\n"
-        "update alice/memory/homelab/MEMORY.md\n\n"
+        "memex-mcp: 2 files in alice/wiki/homelab\n\n"
+        "create alice/wiki/homelab/vpn.md\n"
+        "update alice/wiki/homelab/_index.md\n\n"
         "Memex-Client: claude-code"
     )
 
 
 def test_a_section_equal_ignoring_case_is_the_existing_one(topics: Memex, remote: Remote) -> None:
-    topics.create(ALICE, "alice/memory/homelab/nas.md", "# NAS\n", IndexLine("hardware", "NAS"))
-    index = remote.show("alice/memory/homelab/MEMORY.md")
+    topics.create(ALICE, "alice/wiki/homelab/nas.md", "# NAS\n", IndexLine("hardware", "NAS"))
+    index = remote.show("alice/wiki/homelab/_index.md")
     assert index.count("## ") == 2
-    assert index.endswith("- [ups.md](ups.md) — UPS\n- [nas.md](nas.md) — NAS\n")
+    assert index.endswith("- [[ups]] — UPS\n- [[nas]] — NAS\n")
 
 
 def test_a_new_section_is_added_at_the_end(topics: Memex, remote: Remote) -> None:
-    topics.create(ALICE, "alice/memory/homelab/plan.md", "# Plan\n", IndexLine("Plans", "the plan"))
-    assert remote.show("alice/memory/homelab/MEMORY.md").endswith(
-        "- [ups.md](ups.md) — UPS\n\n## Plans\n\n- [plan.md](plan.md) — the plan\n"
+    topics.create(ALICE, "alice/wiki/homelab/plan.md", "# Plan\n", IndexLine("Plans", "the plan"))
+    assert remote.show("alice/wiki/homelab/_index.md").endswith(
+        "- [[ups]] — UPS\n\n## Plans\n\n- [[plan]] — the plan\n"
     )
 
 
@@ -510,92 +511,16 @@ def test_a_note_below_a_topic_goes_into_the_topics_index(
 ) -> None:
     # An index file in a subfolder is not the topic's index, and is left alone.
     git(origin.work, "pull", "-q", "--ff-only")
-    origin.commit("own index", {"alice/memory/homelab/net/MEMORY.md": "# net\n"})
+    origin.commit("own index", {"alice/wiki/homelab/net/MEMORY.md": "# net\n"})
     topics.refresh()
     deep = topics.create(
-        ALICE, "alice/memory/homelab/net/vlan.md", "# V\n", IndexLine("Services", "vlans")
+        ALICE, "alice/wiki/homelab/net/vlan.md", "# V\n", IndexLine("Services", "vlans")
     )
-    assert deep.get("index") == "alice/memory/homelab/MEMORY.md"
-    assert "- [net/vlan.md](net/vlan.md) — vlans" in remote.show("alice/memory/homelab/MEMORY.md")
-    assert remote.show("alice/memory/homelab/net/MEMORY.md") == "# net\n"
-    assert topics.index_sections(ALICE, "alice/memory/homelab/net")["index"] == (
-        "alice/memory/homelab/MEMORY.md"
-    )
-
-
-def test_a_new_memory_topic_gets_its_index_in_the_same_commit(
-    topics: Memex, remote: Remote
-) -> None:
-    pushes = remote.pushes()
-    listing = IndexLine("Plants", "roses", "plants and beds")
-    result = topics.create(ALICE, "alice/memory/garden/roses.md", "# Roses\n", listing)
-    assert remote.show("alice/memory/garden/MEMORY.md") == (
-        "# garden\n\n## Plants\n\n- [roses.md](roses.md) — roses\n"
-    )
-    # The main index has no section: the section of topics goes to its end.
-    assert remote.show("alice/memory/MEMORY.md") == (
-        "# Memory index\n\n- bike repair notes\n\n"
-        "## Topics\n\n- [garden/MEMORY.md](garden/MEMORY.md) — plants and beds\n"
-    )
-    assert remote.pushes() == pushes + 1
-    assert remote.log_of("%B").strip() == (
-        "memex-mcp: 3 files in alice/memory\n\n"
-        "create alice/memory/garden/roses.md\n"
-        "create alice/memory/garden/MEMORY.md\n"
-        "update alice/memory/MEMORY.md\n\n"
-        "Memex-Client: claude-code"
-    )
-    assert result.get("index") == "alice/memory/garden/MEMORY.md"
-
-
-def test_a_missing_main_index_is_created_with_its_topics(memex: Memex, remote: Remote) -> None:
-    memex.create(BOB, "bob/memory/bees/hive.md", "# Hive\n", IndexLine("Hives", "hive", "bees"))
-    assert remote.show("bob/memory/MEMORY.md") == (
-        "# bob memory\n\n## Topics\n\n- [bees/MEMORY.md](bees/MEMORY.md) — bees\n"
-    )
-
-
-def test_the_topics_go_before_the_notes_of_the_main_index(
-    memex: Memex, origin: Origin, remote: Remote
-) -> None:
-    main = "# alice memory\n\n## Bikes\n\n- [bike-repair.md](bike-repair.md) — chain\n"
-    origin.commit("main index", {"alice/memory/MEMORY.md": main})
-    memex.refresh()
-    memex.create(ALICE, "alice/memory/garden/roses.md", "# R\n", IndexLine("Plants", LINE, "beds"))
-    memex.create(ALICE, "alice/memory/house/roof.md", "# R\n", IndexLine("Roof", LINE, "house"))
-    assert remote.show("alice/memory/MEMORY.md") == (
-        "# alice memory\n\n## Topics\n\n"
-        "- [garden/MEMORY.md](garden/MEMORY.md) — beds\n"
-        "- [house/MEMORY.md](house/MEMORY.md) — house\n\n"
-        "## Bikes\n\n- [bike-repair.md](bike-repair.md) — chain\n"
-    )
-
-
-def test_a_note_in_the_main_index_cannot_take_the_section_of_topics(
-    memex: Memex, remote: Remote
-) -> None:
-    head = remote.head()
-    # Closing hashes are stripped when the heading is read, so they name Topics too.
-    for section in ("Topics", "topics", "## TOPICS", "Topics #", "Topics ##"):
-        listing = IndexLine(section, LINE)
-        call = partial(memex.create, ALICE, "alice/memory/bikes.md", "# Bikes\n", listing)
-        # The whole message: it names no area or path.
-        assert refusal(call) == (InvalidRequest, TOPICS_SECTION_TAKEN)
-    assert remote.head() == head
-    # In a topic's own index, a section of that name is an ordinary one.
-    listing = IndexLine("Topics", LINE, "beds")
-    memex.create(ALICE, "alice/memory/garden/roses.md", "# Roses\n", listing)
-    assert "## Topics\n\n- [roses.md](roses.md)" in remote.show("alice/memory/garden/MEMORY.md")
-
-
-def test_an_archive_folder_in_memory_is_a_topic_like_any_other(
-    memex: Memex, remote: Remote
-) -> None:
-    assert memex.index_sections(ALICE, "alice/memory/archive")["new_topic"] is True
-    listing = IndexLine("Bikes", "the old bike", "notes that no longer hold")
-    memex.create(ALICE, "alice/memory/archive/old-car.md", "# Car\n", listing)
-    assert remote.show("alice/memory/MEMORY.md").endswith(
-        "## Topics\n\n- [archive/MEMORY.md](archive/MEMORY.md) — notes that no longer hold\n"
+    assert deep.get("index") == "alice/wiki/homelab/_index.md"
+    assert "- [[vlan]] — vlans" in remote.show("alice/wiki/homelab/_index.md")
+    assert remote.show("alice/wiki/homelab/net/MEMORY.md") == "# net\n"
+    assert topics.index_sections(ALICE, "alice/wiki/homelab/net")["index"] == (
+        "alice/wiki/homelab/_index.md"
     )
 
 
@@ -628,28 +553,14 @@ def test_a_missing_master_index_is_created(memex: Memex, remote: Remote) -> None
     )
 
 
-def test_the_first_note_of_an_area_memory_folder_creates_its_index(
-    memex: Memex, remote: Remote
-) -> None:
-    result = memex.create(
-        GUEST, "household/memory/bins.md", "# Bins\n", IndexLine("House", "bin days")
-    )
-    assert result.get("index") == "household/memory/MEMORY.md"
-    assert remote.show("household/memory/MEMORY.md") == (
-        "# household memory\n\n## House\n\n- [bins.md](bins.md) — bin days\n"
-    )
-
-
 def test_a_daily_note_takes_no_index_line(memex: Memex, remote: Remote) -> None:
-    index = clone_file(memex, "alice/memory/MEMORY.md")
-    result = memex.create(ALICE, "alice/memory/daily/2026-10-10.md", "## 09:00 — start\n")
+    index = clone_file(memex, "alice/wiki/_master-index.md")
+    result = memex.create(ALICE, "alice/wiki/daily/2026-10-10.md", "## 09:00 — start\n")
     assert result.get("index") is None
     # Given anyway, the index arguments change nothing.
-    memex.create(
-        ALICE, "alice/memory/daily/2026-10-11.md", "## 10:00\n", IndexLine("Days", "a day")
-    )
-    assert clone_file(memex, "alice/memory/MEMORY.md") == index
-    assert remote.log_of("%s") == "memex-mcp: create alice/memory/daily/2026-10-11.md"
+    memex.create(ALICE, "alice/wiki/daily/2026-10-11.md", "## 10:00\n", IndexLine("Days", "a day"))
+    assert clone_file(memex, "alice/wiki/_master-index.md") == index
+    assert remote.log_of("%s") == "memex-mcp: create alice/wiki/daily/2026-10-11.md"
 
 
 def test_a_note_without_index_arguments_is_refused_naming_the_sections(
@@ -658,46 +569,38 @@ def test_a_note_without_index_arguments_is_refused_naming_the_sections(
     head = remote.head()
     for section, line in ((None, LINE), ("Services", None), ("", "")):
         with pytest.raises(InvalidRequest) as caught:
-            topics.create(ALICE, "alice/memory/homelab/x.md", "# X\n", IndexLine(section, line))
+            topics.create(ALICE, "alice/wiki/homelab/x.md", "# X\n", IndexLine(section, line))
         assert "Services; Hardware" in str(caught.value)
     with pytest.raises(InvalidRequest, match="at most 300 characters"):
-        topics.create(ALICE, "alice/memory/homelab/x.md", "# X\n", IndexLine("Services", "x" * 301))
+        topics.create(ALICE, "alice/wiki/homelab/x.md", "# X\n", IndexLine("Services", "x" * 301))
     assert remote.head() == head
-    assert not (topics.root / "alice/memory/homelab/x.md").exists()
+    assert not (topics.root / "alice/wiki/homelab/x.md").exists()
 
 
 def test_index_sections_names_the_index_and_its_sections(topics: Memex) -> None:
     expected = {
-        "index": "alice/memory/homelab/MEMORY.md",
+        "index": "alice/wiki/homelab/_index.md",
         "exists": True,
         "sections": ["Services", "Hardware"],
         "new_topic": False,
     }
-    assert topics.index_sections(ALICE, "alice/memory/homelab/new.md") == expected
-    assert topics.index_sections(ALICE, "alice/memory/homelab") == expected
-    assert topics.index_sections(ALICE, "alice/memory/homelab/deeper/new.md") == expected
+    assert topics.index_sections(ALICE, "alice/wiki/homelab/new.md") == expected
+    assert topics.index_sections(ALICE, "alice/wiki/homelab") == expected
+    assert topics.index_sections(ALICE, "alice/wiki/homelab/deeper/new.md") == expected
     assert topics.index_sections(ALICE, "alice/wiki/cooking") == {
         "index": "alice/wiki/cooking/_index.md",
         "exists": False,
         "sections": [],
         "new_topic": True,
     }
-    # A new memory topic needs a topic description like a new wiki topic; an existing
-    # topic does not, nor does an area's memory folder itself, even without its index.
-    assert topics.index_sections(ALICE, "alice/memory/garden") == {
-        "index": "alice/memory/garden/MEMORY.md",
+    assert topics.index_sections(ALICE, "alice/wiki/garden") == {
+        "index": "alice/wiki/garden/_index.md",
         "exists": False,
         "sections": [],
         "new_topic": True,
     }
     assert topics.index_sections(ALICE, "alice/wiki/networking")["new_topic"] is False
-    assert topics.index_sections(ALICE, "household/memory") == {
-        "index": "household/memory/MEMORY.md",
-        "exists": False,
-        "sections": [],
-        "new_topic": False,
-    }
-    assert topics.index_sections(ALICE, "alice/memory/daily") == {
+    assert topics.index_sections(ALICE, "alice/wiki/daily") == {
         "index": None,
         "exists": False,
         "sections": [],
@@ -706,7 +609,7 @@ def test_index_sections_names_the_index_and_its_sections(topics: Memex) -> None:
 
 
 def test_index_sections_answers_foreign_areas_like_missing_ones(memex: Memex) -> None:
-    for path in ("bob/memory", "bob/memory/zebra.md", "nobody/memory"):
+    for path in ("bob/wiki", "bob/wiki/zebra.md", "nobody/wiki"):
         assert refusal(lambda path=path: memex.index_sections(ALICE, path)) == (
             NotFound,
             NOTE_NOT_FOUND,
@@ -719,10 +622,10 @@ def test_index_sections_answers_foreign_areas_like_missing_ones(memex: Memex) ->
 
 
 def test_a_write_is_committed_by_the_service_for_the_caller(memex: Memex, remote: Remote) -> None:
-    memex.append(ALICE, "alice/memory/zebra.md", "line")
+    memex.append(ALICE, "alice/wiki/zebra.md", "line")
     assert remote.log_of("%an|%ae|%cn|%ce|%B").strip() == (
         "alice|alice@memex.invalid|memex-mcp|memex-mcp@memex.invalid|"
-        "memex-mcp: append alice/memory/zebra.md\n\n"
+        "memex-mcp: append alice/wiki/zebra.md\n\n"
         "Memex-Client: claude-code"
     )
 
@@ -731,8 +634,8 @@ def test_every_write_commit_names_its_client_as_a_git_trailer(
     topics: Memex, remote: Remote
 ) -> None:
     via_chat = Identity(ALICE.username, ALICE.groups, "memex-openwebui")
-    topics.create(via_chat, "alice/memory/homelab/vpn.md", "# VPN\n", IndexLine("Services", "VPN"))
-    topics.append(ALICE, "alice/memory/homelab/vpn.md", "more")
+    topics.create(via_chat, "alice/wiki/homelab/vpn.md", "# VPN\n", IndexLine("Services", "VPN"))
+    topics.append(ALICE, "alice/wiki/homelab/vpn.md", "more")
     trailers = remote.log_of("%(trailers:key=Memex-Client,valueonly)", count=2)
     assert trailers.split() == ["claude-code", "memex-openwebui"]
     # git reads the client as the only trailer, not the file lines above it; the author stays
@@ -752,7 +655,7 @@ def test_the_author_address_comes_from_the_configured_pattern(
     memex.prepare()
     try:
         odd = Identity("ali ce<x>", frozenset({"memex", "household"}), "claude-code")
-        memex.append(odd, "household/memory/wifi.md", "line")
+        memex.append(odd, "household/wiki/wifi.md", "line")
         assert remote.log_of("%an|%ae") == "ali cex|ali-ce-x-@users.example.org"
     finally:
         memex.index.close()
@@ -760,7 +663,7 @@ def test_the_author_address_comes_from_the_configured_pattern(
 
 def test_one_commit_and_one_push_per_write(memex: Memex, remote: Remote) -> None:
     head, pushes = remote.head(), remote.pushes()
-    result = memex.append(ALICE, "alice/memory/zebra.md", "line")
+    result = memex.append(ALICE, "alice/wiki/zebra.md", "line")
     assert remote.pushes() == pushes + 1
     assert git(memex.root, "rev-parse", "HEAD^").strip() == head
     assert result["commit"] == remote.head()
@@ -768,10 +671,10 @@ def test_one_commit_and_one_push_per_write(memex: Memex, remote: Remote) -> None
 
 
 def test_a_write_is_searchable_at_once(memex: Memex) -> None:
-    result = memex.create(ALICE, "alice/memory/daily/today.md", "# Today\n\nquetzal sighting\n")
+    result = memex.create(ALICE, "alice/wiki/daily/today.md", "# Today\n\nquetzal sighting\n")
     assert result["searchable"] is True
     hits = memex.search(ALICE, "quetzal")["hits"]
-    assert [hit["path"] for hit in hits] == ["alice/memory/daily/today.md"]
+    assert [hit["path"] for hit in hits] == ["alice/wiki/daily/today.md"]
 
 
 def test_a_failed_reindex_after_the_commit_is_not_an_error(
@@ -782,14 +685,14 @@ def test_a_failed_reindex_after_the_commit_is_not_an_error(
 
     with monkeypatch.context() as patch:
         patch.setattr(memex.index, "update", broken)
-        result = memex.create(ALICE, "alice/memory/daily/today.md", "# Today\n\nkinkajou\n")
+        result = memex.create(ALICE, "alice/wiki/daily/today.md", "# Today\n\nkinkajou\n")
     assert (result["pushed"], result["searchable"]) == (True, False)
     assert result.get("notice") == NOT_SEARCHABLE
     assert remote.head() == result["commit"]
     assert memex.search(ALICE, "kinkajou")["hits"] == []
     memex.refresh()
     assert [h["path"] for h in memex.search(ALICE, "kinkajou")["hits"]] == [
-        "alice/memory/daily/today.md"
+        "alice/wiki/daily/today.md"
     ]
 
 
@@ -806,7 +709,7 @@ def test_a_failed_commit_leaves_the_clone_as_it_was(
         patch.setattr(GitRepo, "commit", broken)
         with pytest.raises(GitError):
             listing = IndexLine("Notes", LINE, "the homelab")
-            memex.create(ALICE, "alice/memory/homelab/new.md", "# New\n", listing)
+            memex.create(ALICE, "alice/wiki/homelab/new.md", "# New\n", listing)
     assert git(memex.root, "status", "--porcelain", "--untracked-files=all") == ""
     assert git(memex.root, "rev-parse", "HEAD").strip() == head
 
@@ -816,15 +719,15 @@ def _result_keys(result: WriteResult) -> set[str]:
 
 
 def test_a_write_result_states_commit_push_and_version(memex: Memex) -> None:
-    result = memex.create(ALICE, "alice/memory/daily/d.md", "# D\n")
+    result = memex.create(ALICE, "alice/wiki/daily/d.md", "# D\n")
     assert _result_keys(result) == {"path", "commit", "pushed", "searchable", "version", "index"}
-    assert result["path"] == "alice/memory/daily/d.md"
+    assert result["path"] == "alice/wiki/daily/d.md"
 
 
 def test_the_folder_check_after_resolution_catches_a_symlink_the_walk_missed(
     memex: Memex, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (memex.root / "alice/memory/elsewhere").symlink_to("../../bob/memory")
+    (memex.root / "alice/wiki/elsewhere").symlink_to("../../bob/wiki")
 
     # As if the link appeared between the walk and the write.
     def never(_self: Path) -> bool:
@@ -832,25 +735,27 @@ def test_the_folder_check_after_resolution_catches_a_symlink_the_walk_missed(
 
     monkeypatch.setattr(Path, "is_symlink", never)
     with pytest.raises(NotFound):
-        create(memex, ALICE, "alice/memory/elsewhere/new.md")
-    assert not (memex.root / "bob/memory/new.md").exists()
+        create(memex, ALICE, "alice/wiki/elsewhere/new.md")
+    assert not (memex.root / "bob/wiki/new.md").exists()
 
 
 def test_a_file_in_the_way_of_a_folder_answers_like_a_missing_note(memex: Memex) -> None:
-    assert refusal(lambda: create(memex, ALICE, "alice/memory/zebra.md/inner.md")) == (
+    assert refusal(lambda: create(memex, ALICE, "alice/wiki/zebra.md/inner.md")) == (
         NotFound,
         NOTE_NOT_FOUND,
     )
 
 
 def test_an_index_that_is_a_symlink_is_never_written(topics: Memex) -> None:
-    index = topics.root / "alice/memory/homelab/MEMORY.md"
+    index = topics.root / "alice/wiki/homelab/_index.md"
     index.unlink()
-    index.symlink_to("../../../bob/memory/garden.md")
+    index.symlink_to("../../../bob/wiki/garden.md")
     with pytest.raises(NotFound):
-        topics.create(ALICE, "alice/memory/homelab/new.md", "# New\n", IndexLine("Notes", LINE))
+        topics.create(
+            ALICE, "alice/wiki/homelab/new.md", "# New\n", IndexLine("Notes", LINE, "notes")
+        )
     assert (
-        clone_file(topics, "bob/memory/garden.md")
+        clone_file(topics, "bob/wiki/garden.md")
         == "# Garden\n\nThe tomatoes need water every evening.\n"
     )
 
@@ -872,38 +777,24 @@ def test_a_master_index_line_is_not_added_twice(topics: Memex, remote: Remote) -
     assert remote.show("alice/wiki/_master-index.md").count("wiki/cooking/_index") == 1
 
 
-def test_a_main_index_line_is_not_added_twice(
-    topics: Memex, origin: Origin, remote: Remote
-) -> None:
-    # The main index lists the topic already, though the topic has no index of its own.
-    git(origin.work, "pull", "-q", "--ff-only")
-    main = "# alice memory\n\n- [garden/MEMORY.md](garden/MEMORY.md) — the garden\n"
-    origin.commit("main index", {"alice/memory/MEMORY.md": main})
-    topics.refresh()
-    listing = IndexLine("Plants", "roses", "plants and beds")
-    topics.create(ALICE, "alice/memory/garden/roses.md", "# Roses\n", listing)
-    assert remote.show("alice/memory/MEMORY.md") == main
-    assert remote.log_of("%s") == "memex-mcp: 2 files in alice/memory/garden"
-
-
 def test_a_note_that_is_not_utf8_is_not_changed(memex: Memex, origin: Origin) -> None:
-    (origin.work / "alice/memory/latin1.md").write_bytes(b"# Caf\xe9\n")
+    (origin.work / "alice/wiki/latin1.md").write_bytes(b"# Caf\xe9\n")
     origin.commit("latin-1")
     memex.refresh()
     for call in (
-        lambda: memex.append(ALICE, "alice/memory/latin1.md", "more"),
-        lambda: memex.edit(ALICE, "alice/memory/latin1.md", "Caf", "Bar"),
+        lambda: memex.append(ALICE, "alice/wiki/latin1.md", "more"),
+        lambda: memex.edit(ALICE, "alice/wiki/latin1.md", "Caf", "Bar"),
     ):
         with pytest.raises(InvalidRequest, match="not UTF-8"):
             call()
-    assert (memex.root / "alice/memory/latin1.md").read_bytes() == b"# Caf\xe9\n"
+    assert (memex.root / "alice/wiki/latin1.md").read_bytes() == b"# Caf\xe9\n"
 
 
 def test_a_note_needs_content(memex: Memex, remote: Remote) -> None:
     head = remote.head()
     for empty in ("", "  \n\n"):
         with pytest.raises(InvalidRequest, match="content must not be empty"):
-            memex.create(ALICE, "alice/memory/daily/empty.md", empty)
+            memex.create(ALICE, "alice/wiki/daily/empty.md", empty)
     assert remote.head() == head
 
 
@@ -911,7 +802,9 @@ def test_a_wiki_note_needs_a_topic_folder(topics: Memex, remote: Remote) -> None
     head = remote.head()
     guidance = "wiki notes go into a topic folder: alice/wiki/<topic>/glossary.md"
     with pytest.raises(InvalidRequest, match=re.escape(guidance)):
-        topics.create(ALICE, "alice/wiki/glossary.md", "# Glossary\n", IndexLine("Notes", LINE))
+        topics.create(
+            ALICE, "alice/wiki/glossary.md", "# Glossary\n", IndexLine("Notes", LINE, "notes")
+        )
     with pytest.raises(InvalidRequest, match="wiki notes go into a topic folder"):
         topics.index_sections(ALICE, "alice/wiki")
     assert remote.head() == head
@@ -935,16 +828,16 @@ def test_notes_already_at_the_wiki_root_can_still_be_changed(
 @pytest.mark.parametrize(
     ("path", "message"),
     [
-        ("alice/memory/claude.md", PROTECTED_FILE),
-        ("alice/memory/CLAUDE.local.md", PROTECTED_FILE),
-        ("alice/memory/homelab/claude.LOCAL.md", PROTECTED_FILE),
+        ("alice/wiki/claude.md", PROTECTED_FILE),
+        ("alice/wiki/CLAUDE.local.md", PROTECTED_FILE),
+        ("alice/wiki/homelab/claude.LOCAL.md", PROTECTED_FILE),
         ("alice/wiki/networking/Agents.md", PROTECTED_FILE),
-        ("alice/memory/CLAUDE.md/inner.md", PROTECTED_FILE),
+        ("alice/wiki/CLAUDE.md/inner.md", PROTECTED_FILE),
         ("alice/wiki/AGENTS.md/networking/x.md", PROTECTED_FILE),
-        ("alice/memory/homelab/memory.md", INDEX_FILE),
+        ("alice/wiki/homelab/memory.md", INDEX_FILE),
         ("alice/wiki/networking/_INDEX.md", INDEX_FILE),
         ("alice/wiki/_Master-Index.md", INDEX_FILE),
-        ("household/memory/MEMORY.md/x.md", INDEX_FILE),
+        ("household/wiki/MEMORY.md/x.md", INDEX_FILE),
         ("alice/wiki/_index.md/notes/x.md", INDEX_FILE),
     ],
 )
@@ -960,7 +853,7 @@ def test_protected_and_index_names_are_refused_in_any_case_and_as_folders(
 
 def test_a_secret_in_the_path_is_refused(memex: Memex, remote: Remote) -> None:
     head = remote.head()
-    kind, message = refusal(lambda: create(memex, ALICE, f"alice/memory/daily/{TOKEN}.md"))
+    kind, message = refusal(lambda: create(memex, ALICE, f"alice/wiki/daily/{TOKEN}.md"))
     assert (kind, "a GitHub token" in message, "Zz9" in message) == (InvalidRequest, True, False)
     assert remote.head() == head
 
@@ -971,13 +864,13 @@ def test_format_characters_and_html_comments_are_refused_everywhere(
 ) -> None:
     head = remote.head()
     with pytest.raises(AccessDenied, match=re.escape(FORBIDDEN_CHARACTER)):
-        create(topics, ALICE, f"alice/memory/daily/a{bad}b.md")
+        create(topics, ALICE, f"alice/wiki/daily/a{bad}b.md")
     for listing in (
         IndexLine(f"Se{bad}ction", LINE),
         IndexLine("Services", f"li{bad}ne"),
     ):
         with pytest.raises(InvalidRequest):
-            topics.create(ALICE, "alice/memory/homelab/x.md", "# X\n", listing)
+            topics.create(ALICE, "alice/wiki/homelab/x.md", "# X\n", listing)
     with pytest.raises(InvalidRequest, match="topic_description"):
         topics.create(ALICE, "alice/wiki/new/x.md", "# X\n", IndexLine("S", LINE, f"t{bad}t"))
     assert remote.head() == head
@@ -989,8 +882,8 @@ def test_a_line_breaking_character_never_reaches_an_index(
 ) -> None:
     for listing in (IndexLine("Services", f"one{char}## Two"), IndexLine(f"A{char}B", LINE)):
         with pytest.raises(InvalidRequest, match="must be one line"):
-            topics.create(ALICE, "alice/memory/homelab/x.md", "# X\n", listing)
-    assert remote.show("alice/memory/homelab/MEMORY.md") == TOPICS["alice/memory/homelab/MEMORY.md"]
+            topics.create(ALICE, "alice/wiki/homelab/x.md", "# X\n", listing)
+    assert remote.show("alice/wiki/homelab/_index.md") == TOPICS["alice/wiki/homelab/_index.md"]
 
 
 def test_an_at_sign_starting_a_word_never_reaches_an_index(topics: Memex, remote: Remote) -> None:
@@ -1007,15 +900,13 @@ def test_an_at_sign_starting_a_word_never_reaches_an_index(topics: Memex, remote
 
 def test_a_new_topic_needs_its_description(topics: Memex, remote: Remote) -> None:
     head = remote.head()
-    for path in ("alice/wiki/cooking/bread.md", "alice/memory/garden/roses.md"):
+    for path in ("alice/wiki/cooking/bread.md", "alice/wiki/garden/roses.md"):
         with pytest.raises(InvalidRequest, match="needs topic_description"):
             topics.create(ALICE, path, "# X\n", IndexLine("Plants", LINE))
     assert remote.head() == head
-    assert not (topics.root / "alice/memory/garden").exists()
-    # An existing topic, or an area's memory folder itself, needs none, even
-    # while that folder has no index.
+    assert not (topics.root / "alice/wiki/garden").exists()
     topics.create(ALICE, "alice/wiki/networking/vlan.md", "# V\n", IndexLine("Basics", LINE))
-    topics.create(GUEST, "household/memory/bins.md", "# B\n", IndexLine("House", LINE))
+    topics.create(GUEST, "household/wiki/notes/bins.md", "# B\n", IndexLine("House", LINE, "home"))
 
 
 def test_the_master_line_goes_to_the_end_of_its_first_section(
@@ -1047,10 +938,10 @@ def test_writing_is_off_unless_switched_on(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "alice/memory/topic/x @/etc/passwd y/n.md",
-        "alice/memory/x @big.md y/n.md",
-        "alice/memory/a @b/n.md",
-        "alice/memory/@notes.md",
+        "alice/wiki/topic/x @/etc/passwd y/n.md",
+        "alice/wiki/x @big.md y/n.md",
+        "alice/wiki/a @b/n.md",
+        "alice/wiki/@notes.md",
         "alice/wiki/@topic/n.md",
     ],
 )
@@ -1067,7 +958,7 @@ def test_an_at_sign_starting_a_word_in_the_path_is_refused(
 
 def test_an_at_sign_inside_a_word_in_the_path_is_fine(memex: Memex) -> None:
     listing = IndexLine("Notes", LINE, "mail")
-    result = memex.create(ALICE, "alice/memory/mail/alice@example.org.md", "# New\n", listing)
+    result = memex.create(ALICE, "alice/wiki/mail/alice@example.org.md", "# New\n", listing)
     assert result["pushed"] is True
 
 
@@ -1077,7 +968,7 @@ def test_a_composed_index_line_is_checked_again(
     # As if the path check let a word-start "@" through.
     monkeypatch.setattr(rights_module, "IMPORT_AT", re.compile(r"(?!)"))
     head = remote.head()
-    for path in ("alice/memory/homelab/x @y/n.md", "alice/memory/x @big.md y/n.md"):
+    for path in ("alice/wiki/homelab/x @y.md", "alice/wiki/x @big.md y/n.md"):
         with pytest.raises(InvalidRequest, match="cannot be listed in its index"):
             topics.create(ALICE, path, "# New\n", IndexLine("Notes", LINE, "a topic"))
     assert remote.head() == head
@@ -1086,10 +977,10 @@ def test_a_composed_index_line_is_checked_again(
 @pytest.mark.parametrize(
     "path",
     [
-        "alice/memory/CLAUDE.md./x.md",
-        "alice/memory/CLAUDE.md /x.md",
-        "alice/memory/agents.md ./x.md",
-        "alice/memory/MEMORY.md../x.md",
+        "alice/wiki/CLAUDE.md./x.md",
+        "alice/wiki/CLAUDE.md /x.md",
+        "alice/wiki/agents.md ./x.md",
+        "alice/wiki/MEMORY.md../x.md",
         "alice/wiki/_index.md /x.md",
     ],
 )

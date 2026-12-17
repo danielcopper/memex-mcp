@@ -62,7 +62,7 @@ def paths(result: SearchResult) -> list[str]:
 
 def test_keyword_ranking_puts_the_best_match_first(memex: Memex) -> None:
     result = memex.search(ALICE, "degreaser tube spare")
-    assert paths(result)[0] == "alice/memory/bike-repair.md"
+    assert paths(result)[0] == "alice/wiki/bike-repair.md"
     hit = result["hits"][0]
     assert hit["title"] == "Bike repair"
     assert hit["area"] == "alice"
@@ -79,14 +79,14 @@ def test_archived_notes_rank_lower_and_are_flagged(tmp_path: Path, origin: Origi
     text = "# Printer\n\nThe printer toner is in the hallway cupboard.\n"
     origin.commit(
         "same note twice",
-        {"alice/memory/printer.md": text, "alice/memory/archive/printer.md": text},
+        {"alice/wiki/printer.md": text, "alice/archive/printer.md": text},
     )
     memex = service(tmp_path, origin, None, index={"archive_factor": 0.5})
     try:
         hits = memex.search(ALICE, "printer toner")["hits"]
         assert [h["path"] for h in hits[:2]] == [
-            "alice/memory/printer.md",
-            "alice/memory/archive/printer.md",
+            "alice/wiki/printer.md",
+            "alice/archive/printer.md",
         ]
         current, archived = hits[0], hits[1]
         assert archived["archived"] is True and current["archived"] is False
@@ -97,7 +97,7 @@ def test_archived_notes_rank_lower_and_are_flagged(tmp_path: Path, origin: Origi
 
 def test_an_archived_note_still_wins_when_only_it_matches(memex: Memex) -> None:
     result = memex.search(ALICE, "diesel")
-    assert paths(result) == ["alice/memory/archive/old-bike.md"]
+    assert paths(result) == ["alice/wiki/archive/old-bike.md"]
     assert result["hits"][0]["archived"] is True
 
 
@@ -105,7 +105,7 @@ def test_semantic_search_finds_a_note_without_shared_words(hybrid: Memex) -> Non
     result = hybrid.search(ALICE, "internet wlan")
     assert result["semantic"] is True
     assert "notice" not in result
-    assert "household/memory/wifi.md" in paths(result)
+    assert "household/wiki/wifi.md" in paths(result)
     # Keyword search alone does not find it: the note shares no word with the query.
     assert hybrid.index.keyword_ranked("internet wlan", frozenset({"household"}), 50) == [[]]
 
@@ -113,7 +113,7 @@ def test_semantic_search_finds_a_note_without_shared_words(hybrid: Memex) -> Non
 def test_hybrid_keeps_keyword_hits(hybrid: Memex) -> None:
     result = hybrid.search(ALICE, "fridge")
     assert result["semantic"] is True
-    assert paths(result)[0] == "household/memory/wifi.md"
+    assert paths(result)[0] == "household/wiki/wifi.md"
 
 
 def test_failing_embedder_falls_back_to_keywords(tmp_path: Path, origin: Origin) -> None:
@@ -123,7 +123,7 @@ def test_failing_embedder_falls_back_to_keywords(tmp_path: Path, origin: Origin)
         result = memex.search(ALICE, "degreaser")
         assert result["semantic"] is False
         assert result.get("notice") == NOTICE_UNAVAILABLE
-        assert paths(result)[0] == "alice/memory/bike-repair.md"
+        assert paths(result)[0] == "alice/wiki/bike-repair.md"
     finally:
         memex.index.close()
 
@@ -158,7 +158,7 @@ def test_a_malformed_embedder_answer_falls_back_to_keywords(
         result = memex.search(ALICE, "degreaser")
         assert result["semantic"] is False
         assert result.get("notice") == NOTICE_UNAVAILABLE
-        assert paths(result)[0] == "alice/memory/bike-repair.md"
+        assert paths(result)[0] == "alice/wiki/bike-repair.md"
     finally:
         memex.index.close()
         embedder.close()
@@ -219,12 +219,12 @@ def test_snippet_is_short_and_centred_on_the_match(tmp_path: Path, origin: Origi
     filler = " ".join(f"word{i}" for i in range(400))
     origin.commit(
         "long note",
-        {"alice/memory/long.md": f"# Long\n\n{filler} needle-in-the-hay {filler}\n"},
+        {"alice/wiki/long.md": f"# Long\n\n{filler} needle-in-the-hay {filler}\n"},
     )
     memex = service(tmp_path, origin, None, index={"chunk_chars": 20000})
     try:
         hit = memex.search(ALICE, "needle")["hits"][0]
-        assert hit["path"] == "alice/memory/long.md"
+        assert hit["path"] == "alice/wiki/long.md"
         assert len(hit["snippet"]) <= 300
         assert "needle" in hit["snippet"]
         assert hit["snippet"].startswith(ELLIPSIS) and hit["snippet"].endswith(ELLIPSIS)

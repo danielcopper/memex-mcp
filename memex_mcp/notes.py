@@ -25,24 +25,22 @@ from memex_mcp.rights import (
     InvalidRequest,
 )
 
-type Folder = Literal["memory", "wiki"]
 type Action = Literal["create", "update", "append", "delete"]
 
 # Notes under any folder of this name are daily notes: they take no index line.
 DAILY_FOLDER = "daily"
-INDEX_FILE: dict[Folder, str] = {"memory": "MEMORY.md", "wiki": "_index.md"}
+INDEX_FILE = "_index.md"
 MASTER_INDEX = "_master-index.md"
 MAX_INDEX_LINE_CHARS = 300
 MAX_SECTION_CHARS = 100
 # The level of the headings that open an index's sections (``## Section``).
 SECTION_LEVEL = 2
-# A topic folder's path: area, memory or wiki, topic.
+# A topic folder's path: area, wiki, topic.
 _TOPIC_DEPTH = 3
 # The git trailer that names the OAuth client of a write.
 CLIENT_TRAILER = "Memex-Client"
 
 CHANGED_SINCE_READ = "the note changed since you read it; read it again"
-TOPICS_SECTION_TAKEN = "the section Topics lists topics; choose another section for the note"
 MISSING_TOPIC = (
     "the first note of a new topic needs topic_description, one line that says "
     "what the topic holds, for the area's list of topics"
@@ -151,54 +149,19 @@ def is_daily(parts: tuple[str, ...]) -> bool:
 
 @dataclass(frozen=True)
 class IndexSpot:
-    """The index a new note goes into: its topic's, or, for a note directly in
-    ``<area>/memory/``, the main index of memory."""
-
-    folder: Folder
-    # The folder of that index: a topic folder <area>/<folder>/<topic>, or <area>/memory
-    # itself for the main index, which is no topic.
     topic: tuple[str, ...]
 
     @property
-    def name(self) -> str:
-        return INDEX_FILE[self.folder]
-
-    @property
-    def is_topic(self) -> bool:
-        """Whether this is a topic folder, not ``<area>/memory`` itself."""
-        return len(self.topic) == _TOPIC_DEPTH
-
-    @property
     def topic_list(self) -> tuple[str, ...]:
-        """The index that lists the area's topics of this kind: the master index of the
-        wiki, the main index of memory."""
-        return (*self.topic[:2], MASTER_INDEX if self.folder == "wiki" else INDEX_FILE["memory"])
-
-
-def is_new_topic(spot: IndexSpot, index: str | None) -> bool:
-    """Whether a note listed at ``spot``, whose index text is ``index``, starts a new topic:
-    a topic folder without an index yet. create then needs topic_description."""
-    return index is None and spot.is_topic
+        return (*self.topic[:2], MASTER_INDEX)
 
 
 def index_spot(parts: tuple[str, ...]) -> IndexSpot:
-    """The folder whose index a new note at ``parts`` is listed in.
-
-    A note's topic is the folder directly under ``<area>/memory/`` or
-    ``<area>/wiki/``: a note in a subfolder of a topic is listed in the
-    topic's index, whatever index files the subfolders hold. A note directly
-    in ``<area>/memory/`` has no topic and is listed in the main index
-    ``<area>/memory/MEMORY.md``; one
-    directly in ``<area>/wiki/`` is refused, since the master index there
-    lists topics, not notes. ``parts`` passed ``Policy.may_write``.
-    """
-    folder: Folder = "memory" if parts[1] == "memory" else "wiki"
-    note_folder = parts[:-1]
-    if folder == "wiki" and len(note_folder) < _TOPIC_DEPTH:
+    if len(parts) <= _TOPIC_DEPTH:
         raise InvalidRequest(
             f"wiki notes go into a topic folder: {parts[0]}/wiki/<topic>/{parts[-1]}"
         )
-    return IndexSpot(folder=folder, topic=note_folder[:_TOPIC_DEPTH])
+    return IndexSpot(topic=parts[:_TOPIC_DEPTH])
 
 
 def _lines(text: str) -> list[str]:
@@ -306,39 +269,13 @@ def _checked_description(value: str | None, field: str, missing: str) -> str:
     return line
 
 
-def _link_target(relative: str) -> str:
-    """A Markdown link target; one with whitespace, parentheses or angle brackets goes
-    inside angle brackets."""
-    return f"<{relative}>" if re.search(r"[\s()<>]", relative) else relative
-
-
-def index_entry(
-    folder: Folder, note: tuple[str, ...], topic: tuple[str, ...], description: str
-) -> str:
-    """The line for ``note`` in the index of ``topic``, in that index's format.
-
-    Memory: ``- [<path>](<path>) — <description>``, the path relative to the
-    index. Wiki: ``- [[<name>]] — <description>``, the note's name without
-    ``.md``, the way Obsidian links it.
-    """
-    if folder == "wiki":
-        name = note[-1].removesuffix(NOTE_SUFFIX)
-        return f"- [[{name}]] — {description}"
-    return f"- {_memory_link('/'.join(note[len(topic) :]))} — {description}"
-
-
-def _memory_link(relative: str) -> str:
-    """A ``MEMORY.md`` link to the file at ``relative``, from the index's folder."""
-    label = relative.replace("[", "\\[").replace("]", "\\]")
-    return f"[{label}]({_link_target(relative)})"
+def index_entry(note: tuple[str, ...], description: str) -> str:
+    name = note[-1].removesuffix(NOTE_SUFFIX)
+    return f"- [[{name}]] — {description}"
 
 
 def new_index(spot: IndexSpot) -> str:
-    """The heading of an index the server creates for a folder whose index is missing."""
-    topic = spot.topic
-    # A topic folder gives its name; an area's memory folder itself gives "<area> memory".
-    title = topic[-1] if spot.is_topic else " ".join(topic)
-    return f"# {title}\n"
+    return f"# {spot.topic[-1]}\n"
 
 
 def master_link(topic: tuple[str, ...]) -> str:
@@ -350,24 +287,7 @@ def master_entry(topic: tuple[str, ...], description: str) -> str:
     return f"- {master_link(topic)} — {description}"
 
 
-def main_link(topic: tuple[str, ...]) -> str:
-    """How the main index of memory links a memory topic's index, from ``<area>/memory``."""
-    return _memory_link(f"{topic[-1]}/{INDEX_FILE['memory']}")
-
-
-def main_entry(topic: tuple[str, ...], description: str) -> str:
-    return f"- {main_link(topic)} — {description}"
-
-
 NEW_MASTER_INDEX = "# Wiki master index\n\n## Topics\n"
-# The section of the main index of memory that lists the topics, before any section of notes.
-MAIN_TOPICS = "Topics"
-
-
-def new_main_index(topic: tuple[str, ...]) -> str:
-    """The main index of memory the server creates for a topic's line: ``# <area> memory``
-    and the section of topics."""
-    return new_index(IndexSpot("memory", topic[:2])) + f"\n## {MAIN_TOPICS}\n"
 
 
 def _newline(text: str) -> str:
@@ -424,42 +344,6 @@ def with_topic(text: str, entry: str) -> str:
         return with_entry(text, sections[0], entry)
     newline = _newline(text)
     return newline.join([*_lines(text), entry]) + newline
-
-
-def check_note_section(spot: IndexSpot, section: str) -> None:
-    """Refuse the section of topics for a note listed in the main index of memory.
-
-    The name is compared as the heading ``## <section>`` reads, closing hashes
-    stripped, the way the index's sections are found.
-    """
-    in_main = spot.folder == "memory" and not spot.is_topic
-    read_as = headings([f"## {section}"])[0][2]
-    if in_main and read_as.casefold() == MAIN_TOPICS.casefold():
-        raise InvalidRequest(TOPICS_SECTION_TAKEN)
-
-
-def with_main_topic(text: str, entry: str) -> str:
-    """The main index of memory with ``entry`` as the last line of its section ``Topics``.
-
-    That section is matched ignoring case and stays where it is. When the index
-    has none, it is inserted before the first section, before any section of
-    notes; in an index without sections it ends the file.
-    """
-    lines = _lines(text)
-    found = headings(lines)
-    if _find_section(found, MAIN_TOPICS) is not None:
-        return with_entry(text, MAIN_TOPICS, entry)
-    first = next((line for line, level, _ in found if level == SECTION_LEVEL), None)
-    if first is None:
-        return with_entry(text, MAIN_TOPICS, entry)
-    head = lines[:first]
-    gap = [""] if head and head[-1].strip() else []
-    newline = _newline(text)
-    lines = [*head, *gap, f"## {MAIN_TOPICS}", "", entry, "", *lines[first:]]
-    return newline.join(lines) + newline
-
-
-# -- commits -----------------------------------------------------------
 
 
 def with_client(message: str, client: str) -> str:

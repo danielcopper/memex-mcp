@@ -52,7 +52,7 @@ def refusal(identity: Identity) -> type[Exception]:
 @pytest.mark.parametrize("case", CASES, ids=[_ids(c) for c in CASES])
 def test_read_matrix(memex: Memex, case: tuple[Identity, str]) -> None:
     identity, area = case
-    path = f"{area}/memory/zebra.md"
+    path = f"{area}/wiki/zebra.md"
     if allowed(identity, area):
         note = memex.read(identity, path)
         assert note["area"] == area
@@ -66,11 +66,11 @@ def test_read_matrix(memex: Memex, case: tuple[Identity, str]) -> None:
 def test_list_matrix(memex: Memex, case: tuple[Identity, str]) -> None:
     identity, area = case
     if allowed(identity, area):
-        listing = memex.list(identity, area, "memory")
-        assert f"{area}/memory/zebra.md" in {e["path"] for e in listing["entries"]}
+        listing = memex.list(identity, area, "wiki")
+        assert f"{area}/wiki/zebra.md" in {e["path"] for e in listing["entries"]}
     else:
         with pytest.raises(refusal(identity)):
-            memex.list(identity, area, "memory")
+            memex.list(identity, area, "wiki")
 
 
 @pytest.mark.parametrize("case", CASES, ids=[_ids(c) for c in CASES])
@@ -102,7 +102,7 @@ def test_search_without_area_returns_exactly_the_allowed_areas(
 
 def test_no_memex_group_is_rejected_by_every_tool(memex: Memex) -> None:
     for call in (
-        lambda: memex.read(MALLORY, "mallory/memory/zebra.md"),
+        lambda: memex.read(MALLORY, "mallory/wiki/zebra.md"),
         lambda: memex.list(MALLORY, "mallory"),
         lambda: memex.search(MALLORY, MARKER),
     ):
@@ -113,8 +113,8 @@ def test_no_memex_group_is_rejected_by_every_tool(memex: Memex) -> None:
 def test_household_needs_the_group_even_for_the_owner(memex: Memex) -> None:
     alice_alone = Identity("alice", frozenset({"memex"}), "claude-code")
     with pytest.raises(NotFound):
-        memex.read(alice_alone, "household/memory/zebra.md")
-    assert memex.read(alice_alone, "alice/memory/zebra.md")["area"] == "alice"
+        memex.read(alice_alone, "household/wiki/zebra.md")
+    assert memex.read(alice_alone, "alice/wiki/zebra.md")["area"] == "alice"
 
 
 def test_policy_without_access_group_gives_nothing() -> None:

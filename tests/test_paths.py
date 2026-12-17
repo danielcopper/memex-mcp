@@ -14,25 +14,25 @@ from tests.conftest import ALICE, MARKER, Origin, make_config
 
 ATTACKS = [
     "../etc/passwd",
-    "../bob/memory/zebra.md",
-    "alice/../bob/memory/zebra.md",
-    "alice/./../bob/memory/zebra.md",
-    "alice/memory/../../bob/memory/zebra.md",
+    "../bob/wiki/zebra.md",
+    "alice/../bob/wiki/zebra.md",
+    "alice/./../bob/wiki/zebra.md",
+    "alice/wiki/../../bob/wiki/zebra.md",
     "/etc/passwd",
-    "/alice/memory/zebra.md",
+    "/alice/wiki/zebra.md",
     "alice/.git/config",
     ".git/config",
     "alice/.obsidian/workspace.md",
-    "alice\\memory\\zebra.md",
-    "alice/memory/zebra.md\x00.md",
-    "alice/memory/zebra.txt",
-    "alice/memory",
+    "alice\\wiki\\zebra.md",
+    "alice/wiki/zebra.md\x00.md",
+    "alice/wiki/zebra.txt",
+    "alice/wiki",
     "alice",
     "",
     ".",
     "..",
     "README.md",
-    "bob/memory/zebra.md",
+    "bob/wiki/zebra.md",
 ]
 
 
@@ -44,7 +44,7 @@ def test_read_refuses_attacks(memex: Memex, path: str) -> None:
 
 @pytest.mark.parametrize(
     "folder",
-    ["..", "../bob", "memory/../../bob", "/etc", ".obsidian", ".git", "memory/zebra.md"],
+    ["..", "../bob", "wiki/../../bob", "/etc", ".obsidian", ".git", "wiki/zebra.md"],
 )
 def test_list_refuses_attacks(memex: Memex, folder: str) -> None:
     with pytest.raises((AccessDenied, NotFound)):
@@ -52,12 +52,12 @@ def test_list_refuses_attacks(memex: Memex, folder: str) -> None:
 
 
 def test_normalisation_drops_empty_and_dot_segments() -> None:
-    assert split_path("alice//memory/./zebra.md") == ("alice", "memory", "zebra.md")
+    assert split_path("alice//wiki/./zebra.md") == ("alice", "wiki", "zebra.md")
 
 
 def test_redundant_segments_still_read(memex: Memex) -> None:
-    note = memex.read(ALICE, "alice//memory/./zebra.md")
-    assert note["path"] == "alice/memory/zebra.md"
+    note = memex.read(ALICE, "alice//wiki/./zebra.md")
+    assert note["path"] == "alice/wiki/zebra.md"
 
 
 def _link(memex: Memex, relative: str, target: str | Path) -> None:
@@ -65,44 +65,44 @@ def _link(memex: Memex, relative: str, target: str | Path) -> None:
 
 
 def test_symlink_to_a_foreign_area_is_refused(memex: Memex) -> None:
-    _link(memex, "alice/memory/leak.md", "../../bob/memory/zebra.md")
+    _link(memex, "alice/wiki/leak.md", "../../bob/wiki/zebra.md")
     with pytest.raises(NotFound):
-        memex.read(ALICE, "alice/memory/leak.md")
+        memex.read(ALICE, "alice/wiki/leak.md")
 
 
 def test_symlink_out_of_the_repository_is_refused(memex: Memex, tmp_path: Path) -> None:
     secret = tmp_path / "secret.md"
     secret.write_text("# secret\n", encoding="utf-8")
-    _link(memex, "alice/memory/outside.md", secret)
+    _link(memex, "alice/wiki/outside.md", secret)
     with pytest.raises(NotFound):
-        memex.read(ALICE, "alice/memory/outside.md")
+        memex.read(ALICE, "alice/wiki/outside.md")
 
 
 def test_symlinked_folder_to_a_foreign_area_is_refused(memex: Memex) -> None:
     _link(memex, "alice/shared", "../bob")
     with pytest.raises(NotFound):
-        memex.read(ALICE, "alice/shared/memory/zebra.md")
+        memex.read(ALICE, "alice/shared/wiki/zebra.md")
     with pytest.raises(NotFound):
         memex.list(ALICE, "alice", "shared")
     assert "shared" not in {e["name"] for e in memex.list(ALICE, "alice")["entries"]}
 
 
 def test_symlink_inside_the_area_onto_a_hidden_file_is_refused(memex: Memex) -> None:
-    _link(memex, "alice/memory/state.md", "../.obsidian/workspace.md")
+    _link(memex, "alice/wiki/state.md", "../.obsidian/workspace.md")
     with pytest.raises(NotFound):
-        memex.read(ALICE, "alice/memory/state.md")
+        memex.read(ALICE, "alice/wiki/state.md")
 
 
 def test_symlink_onto_a_non_note_is_refused(memex: Memex) -> None:
-    (memex.root / "alice/memory/raw.txt").write_text("not a note", encoding="utf-8")
-    _link(memex, "alice/memory/raw.md", "raw.txt")
+    (memex.root / "alice/wiki/raw.txt").write_text("not a note", encoding="utf-8")
+    _link(memex, "alice/wiki/raw.md", "raw.txt")
     with pytest.raises(NotFound):
-        memex.read(ALICE, "alice/memory/raw.md")
+        memex.read(ALICE, "alice/wiki/raw.md")
 
 
 def test_symlink_staying_inside_the_area_reads(memex: Memex) -> None:
-    _link(memex, "alice/memory/alias.md", "zebra.md")
-    assert MARKER in memex.read(ALICE, "alice/memory/alias.md")["content"]
+    _link(memex, "alice/wiki/alias.md", "zebra.md")
+    assert MARKER in memex.read(ALICE, "alice/wiki/alias.md")["content"]
 
 
 def test_an_area_directory_that_is_a_symlink_is_refused(tmp_path: Path, origin: Origin) -> None:
@@ -113,7 +113,7 @@ def test_an_area_directory_that_is_a_symlink_is_refused(tmp_path: Path, origin: 
         (memex.root / "evil").symlink_to("bob")
         eve = Identity("eve", frozenset({"memex"}), "claude-code")
         with pytest.raises(NotFound):
-            memex.read(eve, "evil/memory/zebra.md")
+            memex.read(eve, "evil/wiki/zebra.md")
         with pytest.raises(NotFound):
             memex.list(eve, "evil")
     finally:
@@ -121,20 +121,19 @@ def test_an_area_directory_that_is_a_symlink_is_refused(tmp_path: Path, origin: 
 
 
 def test_listing_shows_only_notes_and_visible_folders(memex: Memex) -> None:
-    (memex.root / "alice/memory/image.png").write_bytes(b"\x89PNG")
+    (memex.root / "alice/wiki/image.png").write_bytes(b"\x89PNG")
     listing = memex.list(ALICE, "alice")
     assert {(e["name"], e["type"]) for e in listing["entries"]} == {
-        ("memory", "folder"),
         ("wiki", "folder"),
     }
-    names = {e["name"] for e in memex.list(ALICE, "alice", "memory")["entries"]}
+    names = {e["name"] for e in memex.list(ALICE, "alice", "wiki")["entries"]}
     assert "image.png" not in names
     assert {"zebra.md", "archive"} <= names
 
 
 def test_missing_note_in_an_allowed_area_is_not_found(memex: Memex) -> None:
     with pytest.raises(NotFound):
-        memex.read(ALICE, "alice/memory/nothing.md")
+        memex.read(ALICE, "alice/wiki/nothing.md")
 
 
 @pytest.mark.parametrize(
@@ -181,8 +180,8 @@ def test_search_drops_rows_of_foreign_areas_even_if_the_index_returns_them(
 
 def test_listing_skips_names_that_are_not_utf8(memex: Memex) -> None:
     # os.fsdecode turns the byte 0xff into a surrogate, the way os.walk reports it.
-    (memex.root / "alice" / "memory" / os.fsdecode(b"\xff.md")).write_bytes(b"# x\n")
-    listing = memex.list(ALICE, "alice", "memory")
+    (memex.root / "alice" / "wiki" / os.fsdecode(b"\xff.md")).write_bytes(b"# x\n")
+    listing = memex.list(ALICE, "alice", "wiki")
     # What reaches the client must encode as UTF-8.
     json.dumps(listing, ensure_ascii=False).encode("utf-8")
     assert "zebra.md" in {e["name"] for e in listing["entries"]}
