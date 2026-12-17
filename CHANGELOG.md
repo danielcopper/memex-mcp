@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/danielcopper/memex-mcp/compare/v0.6.0...v0.7.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* **knowledge:** Existing memory paths become read-only. Move personal profiles to the area root and place durable pages in wiki topics. Upgrade the server before adding workspace files to the repository. The search index rebuilds on upgrade.
+
+### Features
+
+* **knowledge:** limit writes to wiki pages and personal profiles ([#53](https://github.com/danielcopper/memex-mcp/issues/53)) ([52aa810](https://github.com/danielcopper/memex-mcp/commit/52aa810474ab7a0e9ba81d021b209954381c5f5d))
+
 ## [0.6.0](https://github.com/danielcopper/memex-mcp/compare/v0.5.1...v0.6.0) (2026-10-20)
 
 
